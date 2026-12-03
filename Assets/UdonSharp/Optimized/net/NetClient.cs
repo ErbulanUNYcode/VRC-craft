@@ -42,6 +42,8 @@ namespace VRC_MINE.Net
 
 		public override void OnDeserialization()
 		{
+			if (!worldGenerator.enabled) return;
+
 			for (int i = 0; i < setBlockTypes.Length; i++)
 			{
 				worldGenerator.SetBlock(new Vector3Int(setBlockPositionsX[i], setBlockPositionsY[i], setBlockPositionsZ[i]), setBlockTypes[i], oldBlockTypes[i]);

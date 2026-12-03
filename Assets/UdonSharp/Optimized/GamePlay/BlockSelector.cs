@@ -1,8 +1,8 @@
 ﻿using UdonSharp;
 using UnityEngine;
-using VRC_MINE.Data;
 using VRC.SDKBase;
 using VRC.Udon.Common;
+using VRC_MINE.Data;
 using VRC_MINE.Net;
 
 namespace VRC_MINE.GamePlay
@@ -166,7 +166,7 @@ namespace VRC_MINE.GamePlay
 
 			if (localPlayer.IsUserInVR())
 			{
-				if (value && args.handType == HandType.RIGHT) Place(57);
+				if (value && args.handType == HandType.RIGHT) Place(1);
 			}
 			else
 			{
@@ -179,7 +179,7 @@ namespace VRC_MINE.GamePlay
 			//PC rmk
 			if (!localPlayer.IsUserInVR())
 			{
-				if (value) Place(57);
+				if (value) Place(1);
 			}
 		}
 

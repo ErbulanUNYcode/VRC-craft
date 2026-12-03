@@ -7,7 +7,6 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
         _ChunkPosX ("ChunkPosX", Int) = 0
         _ChunkPosY ("ChunkPosY", Int) = 0
         _Seed ("Seed", Int) = 0
-        [IntRange] _DebugBiome ("Debug Biome", Range(0, 17)) = 0
         _CavesOffset ("CavesOffset", Vector) = (0,0,0,0)
         _Ore1Offset ("Ore1Offset", Vector) = (0,0,0,0)
         _Ore2Offset ("Ore2Offset", Vector) = (0,0,0,0)
@@ -35,25 +34,23 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
             #include "UnityCustomRenderTexture.cginc"
 
 
-            struct MineCustomRenderTextureV2F
+            struct StructureFragmentData
             {
                 float4 vertex : SV_POSITION;
-                float3 localTexcoord : TEXCOORD0;
-                float3 globalTexcoord : TEXCOORD1;
-                uint primitiveID : TEXCOORD2;
-                float3 direction : TEXCOORD3;
-                nointerpolation uint biomeID : TEXCOORD4;
-                nointerpolation uint4 structureMetadata : TEXCOORD5;
-                nointerpolation int4 structureRaster : TEXCOORD6;
-                nointerpolation int3 structureInfo : TEXCOORD7;
+                float3 globalTexcoord : TEXCOORD0;
+                nointerpolation uint primitiveID : TEXCOORD1;
+                nointerpolation uint4 structureMetadata : TEXCOORD2;
+                nointerpolation int4 structureRaster : TEXCOORD3;
+                nointerpolation int3 structureInfo : TEXCOORD4;
+                nointerpolation int2 structureRootWorld : TEXCOORD5;
+                nointerpolation uint structureVariantHash : TEXCOORD6;
             };
 
             Texture2D<uint4> _Data;
-            Texture2D<float4> _StructureAtlas;
+            Texture2D<uint4> _StructureAtlas;
             int _ChunkPosX;
             int _ChunkPosY;
             int _Seed;
-            int _DebugBiome;
             float4 _CavesOffset;
             float4 _Ore1Offset;
             float4 _Ore2Offset;
@@ -63,7 +60,6 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
             float4 _GraniteOffset;
             float4 _AndesiteOffset;
             float4 _DioriteOffset;
-            static const int TEXTURE_SIZE = 256;
             /*
                 Ocean
                 Tundra
@@ -86,84 +82,84 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
             static const int _BiomeGeology[3][17][7] =
             {
                 {
-                    {25,25,18,17,17,17,17}, // Ocean
-                    {25,25,18,17,17,17,17}, // Tundra
+                    {198,198,191,190,190,190,190}, // Ocean
+                    {198,198,191,190,190,190,190}, // Tundra
 
-                    {19,18,18,17,17,17,17}, // SnowForest
-                    {19,18,18,17,17,17,17}, // SnowTaiga
-                    {19,18,18,17,17,17,17}, // SnowPlain
-                    {19,18,18,17,17,17,17}, // Taiga
-                    {19,18,18,17,17,17,17}, // DarkForest
-                    {19,18,18,17,17,17,17}, // Swamp
-                    {19,18,18,17,17,17,17}, // DenseForest
-                    {19,18,18,17,17,17,17}, // Plain
-                    {19,18,18,17,17,17,17}, // Forest
-                    {19,18,18,17,17,17,17}, // BirchForest
-                    {19,18,18,17,17,17,17}, // SakuraForest
+                    {192,191,191,190,190,190,190}, // SnowForest
+                    {192,191,191,190,190,190,190}, // SnowTaiga
+                    {192,191,191,190,190,190,190}, // SnowPlain
+                    {192,191,191,190,190,190,190}, // Taiga
+                    {192,191,191,190,190,190,190}, // DarkForest
+                    {192,191,191,190,190,190,190}, // Swamp
+                    {192,191,191,190,190,190,190}, // DenseForest
+                    {192,191,191,190,190,190,190}, // Plain
+                    {192,191,191,190,190,190,190}, // Forest
+                    {192,191,191,190,190,190,190}, // BirchForest
+                    {192,191,191,190,190,190,190}, // SakuraForest
 
-                    {27,27,27,28,28,17,17}, // Desert
+                    {200,200,200,201,201,190,190}, // Desert
 
-                    {19,18,18,17,17,17,17}, // Savanna
-                    {19,18,18,17,17,17,17}, // Jungle
+                    {192,191,191,190,190,190,190}, // Savanna
+                    {192,191,191,190,190,190,190}, // Jungle
 
-                    {29,29,30,30,17,17,17}  // Wasteland
+                    {202,202,203,203,190,190,190}  // Wasteland
                 },
 
                 {
-                    {25,25,25,18,17,17,17}, // Ocean
-                    {25,25,25,18,17,17,17}, // Tundra
+                    {198,198,198,191,190,190,190}, // Ocean
+                    {198,198,198,191,190,190,190}, // Tundra
 
-                    {19,18,18,18,17,17,17}, // SnowForest
-                    {19,18,18,18,17,17,17}, // SnowTaiga
-                    {19,18,18,18,17,17,17}, // SnowPlain
-                    {19,18,18,18,17,17,17}, // Taiga
-                    {19,18,18,18,17,17,17}, // DarkForest
-                    {19,18,18,18,17,17,17}, // Swamp
-                    {19,18,18,18,17,17,17}, // DenseForest
-                    {19,18,18,18,17,17,17}, // Plain
-                    {19,18,18,18,17,17,17}, // Forest
-                    {19,18,18,18,17,17,17}, // BirchForest
-                    {19,18,18,18,17,17,17}, // SakuraForest
+                    {192,191,191,191,190,190,190}, // SnowForest
+                    {192,191,191,191,190,190,190}, // SnowTaiga
+                    {192,191,191,191,190,190,190}, // SnowPlain
+                    {192,191,191,191,190,190,190}, // Taiga
+                    {192,191,191,191,190,190,190}, // DarkForest
+                    {192,191,191,191,190,190,190}, // Swamp
+                    {192,191,191,191,190,190,190}, // DenseForest
+                    {192,191,191,191,190,190,190}, // Plain
+                    {192,191,191,191,190,190,190}, // Forest
+                    {192,191,191,191,190,190,190}, // BirchForest
+                    {192,191,191,191,190,190,190}, // SakuraForest
 
-                    {27,27,27,27,28,28,17}, // Desert
+                    {200,200,200,200,201,201,190}, // Desert
 
-                    {19,18,18,18,17,17,17}, // Savanna
-                    {19,18,18,18,17,17,17}, // Jungle
+                    {192,191,191,191,190,190,190}, // Savanna
+                    {192,191,191,191,190,190,190}, // Jungle
 
-                    {29,29,29,30,30,17,17}  // Wasteland
+                    {202,202,202,203,203,190,190}  // Wasteland
                 },
 
                 {
-                    {25,25,25,25,17,17,17}, // Ocean
-                    {25,25,25,25,17,17,17}, // Tundra
+                    {198,198,198,198,190,190,190}, // Ocean
+                    {198,198,198,198,190,190,190}, // Tundra
 
-                    {19,18,18,18,18,17,17}, // SnowForest
-                    {19,18,18,18,18,17,17}, // SnowTaiga
-                    {19,18,18,18,18,17,17}, // SnowPlain
-                    {19,18,18,18,18,17,17}, // Taiga
-                    {19,18,18,18,18,17,17}, // DarkForest
-                    {19,18,18,18,18,17,17}, // Swamp
-                    {19,18,18,18,18,17,17}, // DenseForest
-                    {19,18,18,18,18,17,17}, // Plain
-                    {19,18,18,18,18,17,17}, // Forest
-                    {19,18,18,18,18,17,17}, // BirchForest
-                    {19,18,18,18,18,17,17}, // SakuraForest
+                    {192,191,191,191,191,190,190}, // SnowForest
+                    {192,191,191,191,191,190,190}, // SnowTaiga
+                    {192,191,191,191,191,190,190}, // SnowPlain
+                    {192,191,191,191,191,190,190}, // Taiga
+                    {192,191,191,191,191,190,190}, // DarkForest
+                    {192,191,191,191,191,190,190}, // Swamp
+                    {192,191,191,191,191,190,190}, // DenseForest
+                    {192,191,191,191,191,190,190}, // Plain
+                    {192,191,191,191,191,190,190}, // Forest
+                    {192,191,191,191,191,190,190}, // BirchForest
+                    {192,191,191,191,191,190,190}, // SakuraForest
 
-                    {27,27,27,27,27,28,28}, // Desert
+                    {200,200,200,200,200,201,201}, // Desert
 
-                    {19,18,18,18,18,17,17}, // Savanna
-                    {19,18,18,18,18,17,17}, // Jungle
+                    {192,191,191,191,191,190,190}, // Savanna
+                    {192,191,191,191,191,190,190}, // Jungle
 
-                    {29,29,29,29,30,30,17}  // Wasteland
+                    {202,202,202,202,203,203,190}  // Wasteland
                 }
             };
             //3 depth
             //5 blocks
             static const int _ClayGeology[3][5] = 
             {
-                {26,26,18,17,17},
-                {26,26,26,17,17},
-                {26,26,26,18,17}
+                {199,199,191,190,190},
+                {199,199,199,190,190},
+                {199,199,199,191,190}
             };
             //3 biome types
             //2 types
@@ -173,38 +169,38 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
             {
                 {//Ocean
                     {//type 1
-                        {18,18,17,17,17},
-                        {18,18,18,17,17},
-                        {18,18,18,18,17}
+                        {191,191,190,190,190},
+                        {191,191,191,190,190},
+                        {191,191,191,191,190}
                     },
                     {//type 2
-                        {27,27,28,28,17},
-                        {27,27,27,28,17},
-                        {27,27,27,28,28}
+                        {200,200,201,201,190},
+                        {200,200,200,201,190},
+                        {200,200,200,201,201}
                     }
                 },
                 {//Snow
                     {//type 1
-                        {19,18,18,17,17},
-                        {19,18,18,18,17},
-                        {19,18,18,18,18}
+                        {192,191,191,190,190},
+                        {192,191,191,191,190},
+                        {192,191,191,191,191}
                     },
                     {//type 2
-                        {19,27,27,28,17},
-                        {19,27,27,28,28},
-                        {19,27,27,27,28}
+                        {192,200,200,201,190},
+                        {192,200,200,201,201},
+                        {192,200,200,200,201}
                     }
                 },
                 {//Simple
                     {//type 1
-                        {19,18,18,17,17},
-                        {19,18,18,18,17},
-                        {19,18,18,18,18}
+                        {192,191,191,190,190},
+                        {192,191,191,191,190},
+                        {192,191,191,191,191}
                     },
                     {//type 2
-                        {27,27,28,28,17},
-                        {27,27,27,28,17},
-                        {27,27,27,28,28}
+                        {200,200,201,201,190},
+                        {200,200,200,201,190},
+                        {200,200,200,201,201}
                     }
                 }
             };
@@ -327,53 +323,8 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                 return hash2DSeeded(p, asuint(_Seed));
             }
 
-            float DistributionGradient(int2 cell, float2 offset, uint seed)
-            {
-                uint h = hash2DSeeded(cell, seed);
-                float2 gradient = float2((h & 1u) != 0u ? 1.0 : -1.0,
-                                         (h & 2u) != 0u ? 1.0 : -1.0);
-                return dot(gradient, offset);
-            }
-
-            float DistributionPerlin(float2 p, uint seed)
-            {
-                int2 cell = (int2)floor(p);
-                float2 f = frac(p);
-                float2 t = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-                float bottom = lerp(DistributionGradient(cell, f, seed),
-                    DistributionGradient(cell + int2(1, 0), f - float2(1, 0), seed), t.x);
-                float top = lerp(DistributionGradient(cell + int2(0, 1), f - float2(0, 1), seed),
-                    DistributionGradient(cell + int2(1, 1), f - 1.0, seed), t.x);
-                return lerp(bottom, top, t.y);
-            }
-
-            uint4 ReadStructureAtlas(int2 position);
-
-            bool PassesStructureDistribution(int2 worldPosition, uint ticket, uint biome, out bool allowMirroring)
-            {
-                allowMirroring = true;
-                uint width, height;
-                _StructureAtlas.GetDimensions(width, height);
-                if (height == 0u) return true;
-                uint4 footer = ReadStructureAtlas(int2(0, height - 1u));
-                if (any(footer.rg != uint2(77u, 83u)) || (footer.b != 1u && footer.b != 2u) ||
-                    biome >= footer.a || height <= footer.a)
-                    return true;
-
-                uint4 settings = ReadStructureAtlas(int2(ticket, height - 1u - footer.a + biome));
-                bool hasMirrorFlag = footer.b == 2u;
-                allowMirroring = !hasMirrorFlag || (settings.a & 128u) != 0u;
-                uint index = hasMirrorFlag ? (settings.a & 127u) : settings.a;
-                uint seed = asuint(_Seed) + index;
-                float2 p = worldPosition / lerp(16.0, 32.0, settings.b / 255.0);
-                float value = saturate(0.5 + (4.0 * DistributionPerlin(p, seed)
-                    + 2.0 * DistributionPerlin(p * 2.0, seed) + DistributionPerlin(p * 4.0, seed)) / 14.0);
-                float lower = settings.r / 255.0;
-                float upper = settings.g / 255.0;
-                float chance = lower < upper ? smoothstep(lower, upper, value) : step(lower, value);
-                uint roll = hash2DSeeded(worldPosition, seed ^ 0xA511E9B3u) & 0xFFFFFFu;
-                return roll / 16777216.0 < chance;
-            }
+            static const uint TerrainZone = 457u;
+            static const uint LastProtectedZone = 709u;
 
             float hash21(int2 p)
             {
@@ -419,22 +370,16 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                 return value/(1.0-1.0/(1<<o));
             }
 
-            uint4 ReadTerrainData(int2 worldPosition)
-            {
-                int2 terrainPosition = worldPosition - int2(_ChunkPosX, _ChunkPosY) + 8;
-                return _Data.Load(int3(terrainPosition, 0));
-            }
-
             uint4 ReadStructureAtlas(int2 position)
             {
-                return (uint4)round(_StructureAtlas.Load(int3(position, 0)) * 255.0);
+                return _StructureAtlas.Load(int3(position, 0));
             }
 
             // Возвращает сгенерированное байтовое значение в мировой точке.
             // Ноль означает воздух.
             int GenerateTerrainValue(int3 pos, bool surfaceOnly)
             {
-                uint4 h = ReadTerrainData(pos.xz);
+                uint4 h = _Data.Load(int3(pos.xz - int2(_ChunkPosX, _ChunkPosY) + 8, 0));
 
                 bool m = h.x>>7;
                 h.x&=127;
@@ -442,7 +387,7 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                 int b = h.y&31;
                 if(!surfaceOnly && h.x<pos.y)
                 {
-                    if(pos.y==39&&b>0&&b<5) return 13;//ice
+                    if(pos.y==39&&b>0&&b<5) return 186;//ice
                     return 0;//air
                 }
 
@@ -464,319 +409,304 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                     if(delay<per-1)
                         m=false;
                     else
-                        result = 17;
+                        result = 190;
                 }
                 if(m)
                 {
-                    if(b>15 && delay<7) result = (hash1D(pos.y)%7)+31;
+                    if(b>15 && delay<7) result = (hash1D(pos.y)%7)+204;
                 }
                 else if(h.y>>7&&h.x<39)
                 {
-                    result = delay<5?_ClayGeology[per][delay]:17;
+                    result = delay<5?_ClayGeology[per][delay]:190;
                 }
                 else if(h.y>>5&1)
                 {
                     int Btype = b;
                     Btype = h.x<39?0:Btype<5?1:2;
-                    result = delay<5?_ShoreGeology[Btype][h.y>>6&1][per][delay]:17;
+                    result = delay<5?_ShoreGeology[Btype][h.y>>6&1][per][delay]:190;
                 }
                 else
                 {
                     if(h.x<39&&delay==0)delay++;
-                    result = delay<7?_BiomeGeology[per][min(h.y,16)][delay]:17;
+                    result = delay<7?_BiomeGeology[per][min(h.y,16)][delay]:190;
                 }
 
-                if(result==17)
+                if(result==190)
                 {
                     float sp =hash31(pos+_Ore1Offset);
                     if(pos.y==h.x-1||sp>0.9)
-                    if((hash31((pos>>2)+_Ore3Offset)>0.98||hash31(((pos+2)>>2)+_Ore2Offset)>0.99)&&sp>0.25) result=20;//coal ore
+                    if((hash31((pos>>2)+_Ore3Offset)>0.98||hash31(((pos+2)>>2)+_Ore2Offset)>0.99)&&sp>0.25) result=193;//coal ore
                     else if(h.x-3<pos.y||hash21(pos.xz>>1)>0.3)
                     {
                         float sp1 = hash31((pos>>1)+_Ore2Offset);
                         float sp2 = hash31(((pos+1)>>1)+_Ore3Offset);
-                        if((sp1>0.995||sp2>0.995)&&sp>0.2) result=21;//iron ore
-                        else if(pos.y<15&&(sp1>0.993||sp2>0.993)&&sp>0.5) result=22;//gold ore
-                        else if(pos.y<15&&(sp1>0.98||sp2>0.98)&&sp>0.5) result=23;//diamond ore
+                        if((sp1>0.995||sp2>0.995)&&sp>0.2) result=194;//iron ore
+                        else if(pos.y<15&&(sp1>0.993||sp2>0.993)&&sp>0.5) result=195;//gold ore
+                        else if(pos.y<15&&(sp1>0.98||sp2>0.98)&&sp>0.5) result=196;//diamond ore
                     }
                 }
 
-                if(result==17)
+                if(result==190)
                 {
                     float3 pp = 0.1*float3(pos);
-                    if(fbm3D(pp+_DirtOffset)) result=18;//dirt
-                    else if(fbm3D(pp+_GravelOffset)) result=25;//gravel
-                    else if(fbm3D(pp+_GraniteOffset)) result=59;//granite
-                    else if(fbm3D(pp+_DioriteOffset)) result=60;//diorite
-                    else if(fbm3D(pp+_AndesiteOffset)) result=61;//andesite
+                    if(fbm3D(pp+_DirtOffset)) result=191;//dirt
+                    else if(fbm3D(pp+_GravelOffset)) result=198;//gravel
+                    else if(fbm3D(pp+_GraniteOffset)) result=232;//granite
+                    else if(fbm3D(pp+_DioriteOffset)) result=233;//diorite
+                    else if(fbm3D(pp+_AndesiteOffset)) result=234;//andesite
                 }
 
                 if (delay == 0 && b > 1 &&
-                    (result == 18 || (m && result == 17 && hash21(pos.xz + int2(137, 293)) < 0.10)))
-                    result = 19;
+                    (result == 191 || (m && result == 190 && hash21(pos.xz + int2(137, 293)) < 0.10)))
+                    result = 192;
 
                 return result;
             }
 
-            int2 GetZonePosition(uint batchZoneIndex)
+            uint GenerateStructure(StructureFragmentData i, int2 outputPixel, uint zoneIndex)
             {
-                return (int2)CustomRenderTextureCenters[batchZoneIndex].xy;
-            }
+                int localX = i.structureRaster.z + outputPixel.x - i.structureRaster.x;
+                int grownY = i.structureRaster.w + outputPixel.y - i.structureRaster.y;
+                int atlasY = grownY;
+                if (i.structureInfo.z > 0 && grownY > 1)
+                    atlasY = grownY <= i.structureInfo.z + 1
+                        ? 1
+                        : grownY - i.structureInfo.z;
 
-            int3 GetZoneSize(uint batchZoneIndex)
-            {
-                return (int3)CustomRenderTextureSizesAndRotations[batchZoneIndex].xyz;
-            }
+                int structureWidth = abs(i.structureInfo.y);
+                int sourceX = i.structureInfo.y < 0 ? structureWidth - 1 - localX : localX;
+                bool mirrorZ = i.structureInfo.x < 0;
+                int sourceLayer = mirrorZ ? ~i.structureInfo.x : i.structureInfo.x;
+                int atlasX = (int)i.structureMetadata.r + sourceLayer * structureWidth + sourceX;
+                uint4 structurePixel = ReadStructureAtlas(int2(
+                    atlasX,
+                    (int)i.structureMetadata.g + atlasY
+                ));
 
-            float4 LocalRectToZone(int4 localRect)
-            {
-                float2 size = localRect.zw;
-                float2 center = float2(
-                    localRect.x + size.x * 0.5,
-                    128 - localRect.y - size.y * 0.5
+                if ((structurePixel.r | structurePixel.g | structurePixel.b | structurePixel.a) == 0u)
+                    discard;
+
+                uint settings = structurePixel.a;
+                bool protectedPixel = (settings & 16u) != 0u;
+                bool mandatoryPixel = (settings & 32u) != 0u;
+                bool optionalPass = zoneIndex < TerrainZone;
+                bool protectedPass = zoneIndex > TerrainZone && zoneIndex <= LastProtectedZone;
+                bool mandatoryPass = zoneIndex > LastProtectedZone;
+                if ((optionalPass && (protectedPixel || mandatoryPixel)) ||
+                    (protectedPass && (!protectedPixel || mandatoryPixel)) ||
+                    (mandatoryPass && !mandatoryPixel))
+                    discard;
+
+                int3 worldPosition = int3(
+                    _ChunkPosX + (outputPixel.x & 15),
+                    outputPixel.y,
+                    _ChunkPosY + (outputPixel.x >> 4)
                 );
-                return float4(center, size);
+                uint appearanceHash = (settings & 4u) != 0u
+                    ? hash2D(worldPosition.xz + int2(atlasX * 131, atlasY * 197)) ^
+                        (asuint(worldPosition.y) * 0x9E3779B9u)
+                    : hash2DSeeded(int2(worldPosition.y, 0), i.structureVariantHash ^ 0x9E3779B9u);
+                if ((appearanceHash & 3u) > (settings & 3u))
+                    discard;
+
+                uint variantSeed = asuint(_Seed);
+                if ((settings & 64u) != 0u) variantSeed ^= 0x5BD1E995u;
+                uint mode = ((settings >> 3u) & 1u) | ((settings >> 6u) & 2u);
+                if (mode == 1u || mode == 2u)
+                    variantSeed ^= asuint(worldPosition.y) * 0x85EBCA6Bu;
+                int2 variantPosition = mode < 2u
+                    ? worldPosition.xz + int2(atlasX * 269, 0)
+                    : i.structureRootWorld;
+                uint variantHash = mode == 3u
+                    ? i.structureVariantHash >> ((settings & 64u) != 0u ? 2u : 0u)
+                    : hash2DSeeded(variantPosition, variantSeed);
+                uint variantCount = structurePixel.b == 255u ? 2u : 3u;
+                uint variant = variantHash % variantCount;
+                uint block = variant == 0u ? structurePixel.r :
+                    (variant == 1u ? structurePixel.g : structurePixel.b);
+                if (block == 0u) discard;
+                if ((block >= 245u && block <= 246u && i.structureInfo.y < 0) ||
+                    (block >= 247u && block <= 248u && mirrorZ))
+                    block = 245u + ((block - 245u) ^ 1u);
+
+                return block;
             }
 
-            float2 LocalRectToVertexPosition(
-                int4 localRect,
-                float2 originalVertexPosition,
-                uint batchZoneIndex)
+            uint GenerateTerrain(int2 uv)
             {
-                float4 zone = LocalRectToZone(localRect);
-                float2 originalCenter = CustomRenderTextureCenters[batchZoneIndex].xy;
-                float2 originalSize = CustomRenderTextureSizesAndRotations[batchZoneIndex].xy;
-                float2 originalCenterClip = originalCenter * (2.0 / float2(256, 128)) - 1.0;
-                float2 targetCenterClip = zone.xy * (2.0 / float2(256, 128)) - 1.0;
-                // CustomRenderTextureVertexShader reverses the clip-space Y axis
-                // for OpenGL-style render targets. Match its orientation here.
-                #if !UNITY_UV_STARTS_AT_TOP
-                    originalCenterClip.y = -originalCenterClip.y;
-                    targetCenterClip.y = -targetCenterClip.y;
-                #endif
-                float2 scaledVertexOffset =
-                    (originalVertexPosition - originalCenterClip) * (zone.zw / originalSize);
-                return targetCenterClip + scaledVertexOffset;
-            }
-
-            MineCustomRenderTextureV2F vert(appdata_customrendertexture v)
-            {
-                v2f_customrendertexture base = CustomRenderTextureVertexShader(v);
-                MineCustomRenderTextureV2F o;
-
-                uint batchZoneIndex = (v.vertexID / 6) % kCustomTextureBatchSize;
-
-                o.vertex = base.vertex;
-                o.localTexcoord = base.localTexcoord;
-                o.globalTexcoord = base.globalTexcoord;
-                o.primitiveID = base.primitiveID;
-                o.direction = base.direction;
-                o.biomeID = 0;
-                o.structureMetadata = 0;
-                o.structureRaster = 0;
-                o.structureInfo = 0;
-
-                if (base.primitiveID != 0 && base.primitiveID != 409)
-                {
-                    int2 zoneCenter = GetZonePosition(batchZoneIndex);
-                    int2 zoneWorldPosition = int2(_ChunkPosX, _ChunkPosY) + zoneCenter;
-                    uint zoneHash = hash2D(zoneWorldPosition);
-                    int2 zoneOffset = int2(zoneHash & 3u, (zoneHash >> 2) & 3u);
-                    int2 zonePosition = zoneCenter + zoneOffset;
-                    uint4 rootTerrainData = ReadTerrainData(
-                        int2(_ChunkPosX, _ChunkPosY) + zonePosition
-                    );
-                    o.biomeID = rootTerrainData.y & 31u;
-                    uint structureTicket = (zoneHash >> 4) & 255u;
-                    uint4 structureMetadata = ReadStructureAtlas(int2(structureTicket, o.biomeID));
-                    bool allowMirroring = true;
-                    if (structureMetadata.g == 0u ||
-                        !PassesStructureDistribution(int2(_ChunkPosX, _ChunkPosY) + zonePosition,
-                            structureTicket, o.biomeID, allowMirroring))
-                    {
-                        o.vertex.xy = float2(1000.0, 1000.0);
-                        return o;
-                    }
-                    uint packedSize = structureMetadata.b;
-                    int2 structureSize = int2(
-                        (packedSize & 7u) + 2u,
-                        ((packedSize >> 3) & 7u) + 2u
-                    );
-                    int2 structureRoot = (structureSize - 1) / 2 + int2(
-                        (packedSize >> 6) & 1u,
-                        (packedSize >> 7) & 1u
-                    );
-                    bool mirrorX = allowMirroring && (zoneHash & (1u << 24)) != 0u;
-                    bool mirrorZ = allowMirroring && (zoneHash & (1u << 25)) != 0u;
-                    if (mirrorX) structureRoot.x = structureSize.x - 1 - structureRoot.x;
-                    if (mirrorZ) structureRoot.y = structureSize.y - 1 - structureRoot.y;
-
-                    int zoneLayer = GetZoneSize(batchZoneIndex).z;
-                    int structureLayer = zoneLayer + structureRoot.y - 4;
-                    if (structureLayer < 0 || structureLayer >= structureSize.y)
-                    {
-                        o.vertex.xy = float2(1000.0, 1000.0);
-                        return o;
-                    }
-
-                    int rootHeight = (int)(rootTerrainData.x & 127u);
-                    if (rootHeight == 0)
-                    {
-                        o.vertex.xy = float2(1000.0, 1000.0);
-                        return o;
-                    }
-                    
-
-                    int minimumTreeHeight = o.biomeID == 7u ? 38 : 39;
-                    if (rootHeight < minimumTreeHeight)
-                    {
-                        o.vertex.xy = float2(1000.0, 1000.0);
-                        return o;
-                    }
-
-                    int rootBlock = GenerateTerrainValue(int3(
-                        _ChunkPosX + zonePosition.x,
-                        rootHeight,
-                        _ChunkPosY + zonePosition.y
-                    ), true);
-                    if (rootBlock != 15 && rootBlock != 18 && rootBlock != 19)
-                    {
-                        o.vertex.xy = float2(1000.0, 1000.0);
-                        return o;
-                    }
-
-                    int structureHeight = (int)(structureMetadata.a & 31u) + 3;
-                    int variableHeight = (int)(structureMetadata.a >> 5);
-                    int heightGrowth = variableHeight == 0
-                        ? 0
-                        : (int)((zoneHash >> 20) % (uint)(variableHeight + 1));
-                    int renderedHeight = structureHeight + heightGrowth;
-
-                    int layerZ = zonePosition.y + zoneLayer - 4;
-                    if (layerZ < 0 || layerZ >= 16)
-                    {
-                        o.vertex.xy = float2(1000.0, 1000.0);
-                        return o;
-                    }
-
-                    int structureLeft = zonePosition.x - structureRoot.x;
-                    int clippedLeft = max(structureLeft, 0);
-                    int clippedRight = min(structureLeft + structureSize.x, 16);
-                    int clippedBottom = max(rootHeight, 0);
-                    int clippedTop = min(rootHeight + renderedHeight, 128);
-                    if (clippedLeft >= clippedRight || clippedBottom >= clippedTop)
-                    {
-                        o.vertex.xy = float2(1000.0, 1000.0);
-                        return o;
-                    }
-
-                    int outputLeft = layerZ * 16 + clippedLeft;
-                    o.structureMetadata = structureMetadata;
-                    o.structureRaster = int4(
-                        outputLeft,
-                        clippedBottom,
-                        clippedLeft - structureLeft,
-                        clippedBottom - rootHeight
-                    );
-                    o.structureInfo = int3(
-                        mirrorZ ? structureSize.y - 1 - structureLayer : structureLayer,
-                        // Negative width tells the fragment shader to read the layer right to left.
-                        mirrorX ? -structureSize.x : structureSize.x,
-                        heightGrowth
-                    );
-                    o.vertex.xy = LocalRectToVertexPosition(
-                        int4(
-                            outputLeft,
-                            clippedBottom,
-                            clippedRight - clippedLeft,
-                            clippedTop - clippedBottom
-                        ),
-                        base.vertex.xy,
-                        batchZoneIndex
-                    );
-                    o.globalTexcoord.xy = o.vertex.xy * 0.5 + 0.5;
-                    #if UNITY_UV_STARTS_AT_TOP
-                        o.globalTexcoord.y = 1.0 - o.globalTexcoord.y;
-                    #endif
-                }
-
-                return o;
-            }
-            
-            uint frag(MineCustomRenderTextureV2F i) : SV_Target
-            {
-                if (i.primitiveID == 0)
-                    return 0;
-
-                if (i.primitiveID != 409)
-                {
-                    int2 outputPixel = min(
-                        (int2)(i.globalTexcoord.xy * float2(256, 128)),
-                        int2(255, 127)
-                    );
-                    int localX = i.structureRaster.z + outputPixel.x - i.structureRaster.x;
-                    int grownY = i.structureRaster.w + outputPixel.y - i.structureRaster.y;
-                    int atlasY = grownY;
-                    if (i.structureInfo.z > 0 && grownY > 1)
-                        atlasY = grownY <= i.structureInfo.z + 1
-                            ? 1
-                            : grownY - i.structureInfo.z;
-
-                    int structureWidth = abs(i.structureInfo.y);
-                    int sourceX = i.structureInfo.y < 0 ? structureWidth - 1 - localX : localX;
-                    int atlasX = (int)i.structureMetadata.r + i.structureInfo.x * structureWidth + sourceX;
-                    uint4 structurePixel = ReadStructureAtlas(int2(
-                        atlasX,
-                        (int)i.structureMetadata.g + atlasY
-                    ));
-
-                    if ((structurePixel.r | structurePixel.g | structurePixel.b | structurePixel.a) == 0u)
-                        discard;
-
-                    uint settings = structurePixel.a;
-                    bool protectedPixel = (settings & 16u) != 0u;
-                    bool mandatoryPixel = (settings & 32u) != 0u;
-                    bool protectedPass = i.primitiveID >= 265 && i.primitiveID <= 408;
-                    bool mandatoryPass = i.primitiveID >= 410;
-                    bool optionalPass = i.primitiveID <= 264;
-                    if ((optionalPass && (protectedPixel || mandatoryPixel)) ||
-                        (protectedPass && (!protectedPixel || mandatoryPixel)) ||
-                        (mandatoryPass && !mandatoryPixel))
-                        discard;
-
-                    int3 worldPosition = int3(
-                        _ChunkPosX + (outputPixel.x & 15),
-                        outputPixel.y,
-                        _ChunkPosY + (outputPixel.x >> 4)
-                    );
-                    uint appearanceHash = hash2D(worldPosition.xz + int2(atlasX * 131, atlasY * 197));
-                    if ((settings & 4u) != 0u)
-                        appearanceHash ^= asuint(worldPosition.y) * 0x9E3779B9u;
-                    if ((appearanceHash & 3u) > (settings & 3u))
-                        discard;
-
-                    uint variantSeed = asuint(_Seed);
-                    if ((settings & 8u) != 0u)
-                        variantSeed ^= asuint(worldPosition.y) * 0x85EBCA6Bu;
-                    uint variantHash = hash2DSeeded(worldPosition.xz + int2(atlasX * 269, 0), variantSeed);
-                    uint variantCount = (settings & 64u) != 0u ? 3u : 2u;
-                    uint variant = variantHash % variantCount;
-                    uint block = variant == 0u ? structurePixel.r :
-                        (variant == 1u ? structurePixel.g : structurePixel.b);
-                    if (block == 0u) discard;
-
-                    return block;
-                }
-
-                int2 uv = (int2)(i.globalTexcoord.xy * float2(256, 128));
                 int3 pos = int3((uv.x&15)+(_ChunkPosX), uv.y, (uv.x>>4)+(_ChunkPosY));
-                if(pos.y<3&&pos.y<hash21(pos.xz)*3) return 16;//bedrock
+                if (uv.y >= 128)
+                {
+                    uint4 terrainData = _Data.Load(int3(int2(uv.x & 15, uv.x >> 4) + 8, 0));
+                    return uv.y == 128 ? (terrainData.r & 127u) : (terrainData.g & 31u);
+                }
+                if(pos.y<3&&pos.y<hash21(pos.xz)*3) return 189;//bedrock
 
                 int result = GenerateTerrainValue(pos, false);
                 if(result==0) discard;
                 return (uint)result;
             }
-            
+
+            float DistributionGradient(int2 cell, float2 offset, uint seed)
+            {
+                uint hash = hash2DSeeded(cell, seed);
+                return dot(offset, float2((hash & 1u) != 0u ? 1.0 : -1.0,
+                                          (hash & 2u) != 0u ? 1.0 : -1.0));
+            }
+
+            float DistributionPerlin(float2 p, uint seed)
+            {
+                int2 cell = (int2)floor(p);
+                float2 f = frac(p);
+                float2 t = f * f * (3.0 - 2.0 * f);
+                float bottom = lerp(DistributionGradient(cell, f, seed),
+                    DistributionGradient(cell + int2(1, 0), f - float2(1, 0), seed), t.x);
+                float top = lerp(DistributionGradient(cell + int2(0, 1), f - float2(0, 1), seed),
+                    DistributionGradient(cell + int2(1, 1), f - 1.0, seed), t.x);
+                return lerp(bottom, top, t.y);
+            }
+
+            bool PassesStructureDistribution(int2 rootWorld, uint4 metadata, uint4 distribution)
+            {
+                uint seed = asuint(_Seed) + (metadata.r | (metadata.g << 8u));
+                float2 p = rootWorld / lerp(16.0, 32.0, distribution.g / 255.0);
+                float value = saturate(0.5 + (4.0 * DistributionPerlin(p, seed)
+                    + 2.0 * DistributionPerlin(p * 2.0, seed)
+                    + DistributionPerlin(p * 4.0, seed)) / 14.0);
+                float lower = (distribution.r & 15u) / 15.0;
+                float upper = (distribution.r >> 4u) / 15.0;
+                float chance = lower < upper ? smoothstep(lower, upper, value) : step(lower, value);
+                uint roll = hash2DSeeded(rootWorld, seed ^ 0xA511E9B3u) & 0xFFFFFFu;
+                return roll / 16777216.0 < chance;
+            }
+
+            StructureFragmentData vert(appdata_customrendertexture v)
+            {
+                v2f_customrendertexture baseZone = CustomRenderTextureVertexShader(v);
+                StructureFragmentData zone = (StructureFragmentData)0;
+                zone.vertex = baseZone.vertex;
+                zone.globalTexcoord = baseZone.globalTexcoord;
+                zone.primitiveID = baseZone.primitiveID;
+                if (zone.primitiveID == 0u || zone.primitiveID == TerrainZone)
+                    return zone;
+
+                uint batchZoneIndex = (v.vertexID / 6u) % kCustomTextureBatchSize;
+                int3 zoneData = (int3)CustomRenderTextureCenters[batchZoneIndex].xyz;
+                int2 zoneWorldPosition = int2(_ChunkPosX, _ChunkPosY) + zoneData.xy;
+                uint zoneHash = hash2D(zoneWorldPosition);
+                zoneData.xy += int2(zoneHash & 3u, (zoneHash >> 2u) & 3u);
+                if (zoneData.y + zoneData.z < 0 || zoneData.y + zoneData.z > 15)
+                {
+                    zone.vertex.xy = float2(1000.0, 1000.0);
+                    return zone;
+                }
+
+                uint4 terrainData = _Data.Load(int3(zoneData.xy + 8, 0));
+                uint biome = terrainData.g & 31u;
+                uint4 structureMetadata = ReadStructureAtlas(int2((zoneHash >> 4u) & 255u, biome));
+                if (structureMetadata.y == 0u)
+                {
+                    zone.vertex.xy = float2(1000.0, 1000.0);
+                    return zone;
+                }
+                bool allowMirroring = (structureMetadata.b & 64u) != 0u;
+                bool mirrorX = allowMirroring && (zoneHash & (1u << 24)) != 0u;
+                bool mirrorZ = allowMirroring && (zoneHash & (1u << 25)) != 0u;
+                int2 positive = (int2)(structureMetadata.ba & 7u) + 1;
+                int2 negative = (int2)((structureMetadata.ba >> 3u) & 7u) + 1;
+                int sourceLayer = mirrorZ ? -zoneData.z : zoneData.z;
+                if (sourceLayer < -negative.y || sourceLayer > positive.y ||
+                    zoneData.x + (mirrorX ? negative.x : positive.x) < 0 ||
+                    zoneData.x - (mirrorX ? positive.x : negative.x) > 15)
+                {
+                    zone.vertex.xy = float2(1000.0, 1000.0);
+                    return zone;
+                }
+
+                uint height = terrainData.r & 127u;
+                uint atlasWidth, atlasHeight;
+                _StructureAtlas.GetDimensions(atlasWidth, atlasHeight);
+                uint4 footer = ReadStructureAtlas(int2(0, (int)atlasHeight - 1));
+                if (footer.b != 5u || biome >= footer.a)
+                {
+                    zone.vertex.xy = float2(1000.0, 1000.0);
+                    return zone;
+                }
+
+                uint4 distribution = ReadStructureAtlas(int2(
+                    (zoneHash >> 4u) & 255u, atlasHeight - 1u - footer.a + biome));
+                int waterDepth = 39 - (int)height;
+                bool growsInWater = (distribution.b & 2u) != 0u ||
+                    (waterDepth == 1 && (distribution.b & 1u) != 0u);
+                int2 rootWorld = int2(_ChunkPosX, _ChunkPosY) + zoneData.xy;
+                if (height == 0u || (waterDepth > 0 && !growsInWater) ||
+                    !PassesStructureDistribution(rootWorld, structureMetadata, distribution))
+                {
+                    zone.vertex.xy = float2(1000.0, 1000.0);
+                    return zone;
+                }
+
+                int bottom = (int)height - ((distribution.b & 4u) != 0u ? 2 : 0);
+                int rootBlock = GenerateTerrainValue(int3(rootWorld.x, (int)height, rootWorld.y), true);
+                bool validGround = waterDepth == 1 ? rootBlock == 191
+                    : waterDepth > 1 ? rootBlock != 0
+                    : rootBlock == 191 || rootBlock == 192;
+                if (!validGround)
+                {
+                    zone.vertex.xy = float2(1000.0, 1000.0);
+                    return zone;
+                }
+
+                uint variableHeight = (distribution.a >> 5u) | ((structureMetadata.b & 128u) >> 4u);
+                int growth = (int)((zoneHash >> 20u) % (variableHeight + 1u));
+                int top = min(bottom + (int)(distribution.a & 31u) + 3 + growth, 128);
+                int clippedBottom = max(bottom, 0);
+                if (top <= clippedBottom)
+                {
+                    zone.vertex.xy = float2(1000.0, 1000.0);
+                    return zone;
+                }
+
+                int left = zoneData.x - (mirrorX ? positive.x : negative.x);
+                int width = negative.x + 1 + positive.x;
+                int clippedLeft = max(left, 0);
+                int clippedRight = min(left + width, 16);
+                int outputLeft = (zoneData.y + zoneData.z) * 16 + clippedLeft;
+                zone.structureMetadata = structureMetadata;
+                zone.structureRootWorld = rootWorld;
+                zone.structureVariantHash = hash2D(rootWorld);
+                zone.structureRaster = int4(outputLeft, clippedBottom, clippedLeft - left, clippedBottom - bottom);
+                int atlasLayer = sourceLayer + negative.y;
+                zone.structureInfo = int3(mirrorZ ? ~atlasLayer : atlasLayer, mirrorX ? -width : width, growth);
+
+                float2 rectSize = float2(clippedRight - clippedLeft, top - clippedBottom);
+                float2 pixelCenter = float2(outputLeft, clippedBottom) + rectSize * 0.5;
+                float2 textureSize = float2(_CustomRenderTextureWidth, _CustomRenderTextureHeight);
+                pixelCenter.y = textureSize.y - pixelCenter.y;
+                float2 originalCenter = CustomRenderTextureCenters[batchZoneIndex].xy * (2.0 / textureSize) - 1.0;
+                float2 targetCenter = pixelCenter * (2.0 / textureSize) - 1.0;
+                #if !UNITY_UV_STARTS_AT_TOP
+                    originalCenter.y = -originalCenter.y;
+                    targetCenter.y = -targetCenter.y;
+                #endif
+                zone.vertex.xy = targetCenter + (zone.vertex.xy - originalCenter) *
+                    (rectSize / CustomRenderTextureSizesAndRotations[batchZoneIndex].xy);
+                zone.globalTexcoord.xy = zone.vertex.xy * 0.5 + 0.5;
+                #if UNITY_UV_STARTS_AT_TOP
+                    zone.globalTexcoord.y = 1.0 - zone.globalTexcoord.y;
+                #endif
+                return zone;
+            }
+
+            uint frag(StructureFragmentData i) : SV_Target
+            {
+                if (i.primitiveID == 0u) return 0u;
+                int2 pixel = (int2)(i.globalTexcoord.xy *
+                    float2(_CustomRenderTextureWidth, _CustomRenderTextureHeight));
+                if (i.primitiveID == TerrainZone) return GenerateTerrain(pixel);
+                return GenerateStructure(i, pixel, i.primitiveID);
+            }
+
             ENDHLSL
         }
     }

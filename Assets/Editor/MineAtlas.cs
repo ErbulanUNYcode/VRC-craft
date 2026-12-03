@@ -9,6 +9,7 @@ namespace VRC_MINE.Tools
 	public class MineAtlas : ScriptableObject
 	{
 		[SerializeField] private BlockTexture[] blocks;
+		internal BlockTexture[] Blocks => blocks;
 
 		private const string savePath = "Assets/Textures/Atlas/";
 		private const int blockTextureSize = 32;
@@ -57,6 +58,13 @@ namespace VRC_MINE.Tools
 						Debug.LogError($"{block.name}, {side}: expected a 32x32 biome mask.", block);
 						mask = null;
 					}
+					var snowTexture = block.GetSnow(side).texture;
+					var snow = block.GetSnowData(side);
+					if (snow != null && (snowTexture.width != blockTextureSize || snowTexture.height != blockTextureSize))
+					{
+						Debug.LogError($"{block.name}, {side}: expected a 32x32 snow mask.", block);
+						snow = null;
+					}
 					for (int y = 0; y < blockTextureSize; y++)
 					{
 						int sourceRow = y * blockTextureSize;
@@ -65,7 +73,14 @@ namespace VRC_MINE.Tools
 						for (int x = 0; x < blockTextureSize; x++)
 						{
 							Color32 pixel = pixels[sourceRow + x];
-							if (mask != null && pixel.a == 0)
+							if (snow != null && snow[sourceRow + x].a > 127)
+							{
+								var snowPixel = snow[sourceRow + x];
+								pixel.r = (byte)Mathf.RoundToInt(204f + snowPixel.r * 0.2f);
+								pixel.g = (byte)Mathf.RoundToInt(204f + snowPixel.g * 0.2f);
+								pixel.b = (byte)Mathf.RoundToInt(204f + snowPixel.b * 0.2f);
+							}
+							else if (mask != null && pixel.a == 0)
 							{
 								// Fill holes in masked foliage faces with a subdued
 								// authored leaf color, without biome modulation.

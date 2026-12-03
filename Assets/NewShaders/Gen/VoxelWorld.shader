@@ -5,8 +5,8 @@ Shader "VRC_MINE/Gen/VoxelWorld"
         [IntRange] _OffsetX ("Offset X", Range(0, 31)) = 1
         [IntRange] _OffsetY ("Offset Y", Range(0, 31)) = 1
         [Toggle] _GenChunk ("Generate Chunk", Float) = 1
+        _AirLimit ("First Non-Air Block ID", Int) = 1
         _WorldGeneratorTexture ("World Generator Texture", 2D) = "black" {}
-        _TerrainTexture ("Terrain Texture", 2D) = "black" {}
     }
 
     SubShader
@@ -34,6 +34,7 @@ Shader "VRC_MINE/Gen/VoxelWorld"
             int _OffsetX;
             int _OffsetY;
             int _GenChunk;
+            uint _AirLimit;
             int _ZonesCount;
             float4 _ClearChunks[4];
             int _ClearChunksCount;
@@ -41,7 +42,20 @@ Shader "VRC_MINE/Gen/VoxelWorld"
             float _BlockZ[64];
             float _BlockId[64];
             Texture2D<uint> _WorldGeneratorTexture;
-            Texture2D<uint4> _TerrainTexture;
+
+            int2 VineFront(uint direction)
+            {
+                return direction < 2u
+                    ? int2(direction == 0u ? -1 : 1, 0)
+                    : int2(0, direction == 2u ? -1 : 1);
+            }
+
+            bool VineFrontIsOpen(int2 column, int height, uint direction)
+            {
+                column += VineFront(direction);
+                if (any(column < 0) || any(column > 15)) return true;
+                return _WorldGeneratorTexture.Load(int3(column.x + column.y * 16, height, 0)) < _AirLimit;
+            }
 
             int WrapChunk(int value)
             {
@@ -140,25 +154,104 @@ Shader "VRC_MINE/Gen/VoxelWorld"
 				int3 local = (int3)floor(saturate(i.localTexcoord) * float3(16.0, 16.0, 130.0));
 				local = min(local, int3(15, 15, 129));
 
-				// WorldGenerator stores a chunk as 16 horizontal columns packed
-				// into X and 128 vertical values in Y.
+				// ChunkGenerator packs voxel and metadata rows into a 256 x 130 texture.
 				// The zone Y axis maps to world Z in the opposite direction.
 				int sourceColumnZ = 15 - local.y;
-
-				// The two upper layers store terrain metadata:
-				// layer 128 = surface height (R), layer 129 = biome index (G).
-				if (local.z >= 128)
-				{
-					uint4 terrainData = _TerrainTexture.Load(int3(local.x + 8, sourceColumnZ + 8, 0));
-					uint terrainHeight = (terrainData.r & 127u);
-					uint biomeId = terrainData.g & 31u;
-					uint metadata = local.z == 128 ? terrainHeight : biomeId;
-					return metadata;
-				}
 
 				int sourceX = local.x + (sourceColumnZ << 4);
 				int sourceY = local.z;
 				uint block = _WorldGeneratorTexture.Load(int3(sourceX, sourceY, 0));
+				if (sourceY < 128)
+				{
+					if (block >= _AirLimit + 5u && block < _AirLimit + 12u)
+					{
+						uint biome = _WorldGeneratorTexture.Load(int3(sourceX, 129, 0));
+						if (biome < 2u || biome > 4u) return block;
+
+						for (int y = sourceY + 1; y <= min(sourceY + 10, 127); y++)
+							if (_WorldGeneratorTexture.Load(int3(sourceX, y, 0)) >= _AirLimit) return block;
+
+						return block + 7u;
+					}
+
+					if (block >= 245u && block <= 248u)
+					{
+						int2 column = int2(local.x, sourceColumnZ);
+						uint direction = block - 245u;
+						if (VineFrontIsOpen(column, sourceY, direction))
+							return _AirLimit + 1u + direction;
+
+						int2 front = VineFront(direction);
+						int2 right = int2(front.y, -front.x);
+						for (int side = 1; side >= -1; side -= 2)
+						{
+							int2 neighbor = column + right * side;
+							if (any(neighbor < 0) || any(neighbor > 15)) continue;
+							uint other = _WorldGeneratorTexture.Load(int3(neighbor.x + neighbor.y * 16, sourceY, 0));
+							if (other >= _AirLimit && (other < 245u || other > 248u)) return other;
+						}
+						return 0u;
+					}
+
+					if (block < _AirLimit && sourceY >= 39)
+					{
+						for (int y = sourceY + 1; y <= min(sourceY + 5, 127); y++)
+						{
+							uint above = _WorldGeneratorTexture.Load(int3(sourceX, y, 0));
+							if (above < _AirLimit) continue;
+							if (above < 245u || above > 248u) break;
+
+							int2 column = int2(local.x, sourceColumnZ);
+							int2 worldColumn = int2(_OffsetX, _OffsetY) * 16 + column;
+							uint hash = (uint)worldColumn.x * 0x9E3779B1u ^
+								(uint)worldColumn.y * 0x85EBCA77u ^ (uint)y * 0xC2B2AE3Du;
+							hash ^= hash >> 16u;
+							int length = 2 + (int)(hash & 3u);
+							uint direction = above - 245u;
+							if (y - sourceY <= length && VineFrontIsOpen(column, y, direction))
+								return _AirLimit + 1u + direction;
+							break;
+						}
+						return block;
+					}
+				}
+				if (block == 192u && sourceY < 128)
+				{
+					uint biome = _WorldGeneratorTexture.Load(int3(sourceX, 129, 0));
+					if (biome >= 2u && biome <= 4u)
+					{
+						for (int y = sourceY + 1; y <= min(sourceY + 5, 127); y++)
+							if (_WorldGeneratorTexture.Load(int3(sourceX, y, 0)) != 0u) return block;
+
+						return 188u;
+					}
+				}
+
+				if (block == 191u && sourceY < 128)
+				{
+					int surfaceY = (int)_WorldGeneratorTexture.Load(int3(sourceX, 128, 0));
+					int depth = surfaceY - sourceY;
+					if (depth >= 1 && depth <= 4)
+					{
+						if (_WorldGeneratorTexture.Load(int3(sourceX, sourceY + 1, 0)) != 0u) return block;
+						uint biome = _WorldGeneratorTexture.Load(int3(sourceX, 129, 0));
+						if (biome >= 2u && biome <= 4u)
+						{
+							for (int y = sourceY + 2; y <= min(sourceY + 5, 127); y++)
+								if (_WorldGeneratorTexture.Load(int3(sourceX, y, 0)) != 0u) return 192u;
+
+							return 188u;
+						}
+
+						for (int y = sourceY + 2; y <= surfaceY; y++)
+						{
+							uint above = _WorldGeneratorTexture.Load(int3(sourceX, y, 0));
+							if (above != 0u && above != 192u) return block;
+						}
+
+						return 192u;
+					}
+				}
 				return block;
             }
 

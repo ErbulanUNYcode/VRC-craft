@@ -2,6 +2,7 @@ Shader "VRC_MINE/WorldOptimizator"
 {
     Properties
     {
+        _AirLimit ("First Non-Air Block ID", Int) = 1
         _WorldTex ("World Texture", 3D) = "black" {}
         _CtrlTex ("Ctrl Texture", 2D) = "black" {}
     }

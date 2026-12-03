@@ -9,6 +9,7 @@ Shader "VRC_MINE/Editor/UintTexView"
 
     SubShader
     {
+        Cull Off
         Tags { "RenderType"="Opaque" }
 
         Pass
@@ -104,9 +105,9 @@ Shader "VRC_MINE/Editor/UintTexView"
                             bool debugTundraChecker =
                                 previewBiome == 1 &&
                                 ((((int)i.uv.x >> 3) + ((int)i.uv.y >> 3)) & 1) != 0;
-                            return (r&63)==0
-                                ? biomeColors[0] * (debugOceanChecker ? 0.72 : 1.0)
-                                : biomeColors[1] * (debugTundraChecker ? 0.72 : 1.0);
+                            return fixed4((r&63)==0
+                                ? biomeColors[0].rgb * (debugOceanChecker ? 0.72 : 1.0)
+                                : biomeColors[1].rgb * (debugTundraChecker ? 0.72 : 1.0), 1);
                         }
                     }
 
@@ -141,7 +142,7 @@ Shader "VRC_MINE/Editor/UintTexView"
                     (previewBiome != 0 || (r >> 6) == 0) &&
                     ((((int)i.uv.x >> 3) + ((int)i.uv.y >> 3)) & 1) != 0;
                 result *= debugChecker ? 0.72 : 1.0;
-                return result;
+                return fixed4(result.rgb, 1);
             }
 
             ENDCG

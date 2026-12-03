@@ -591,6 +591,104 @@ namespace VRC_MINE.World
 		private byte[] setBlockValues = new byte[128];
 
 #if UNITY_EDITOR && !COMPILER_UDONSHARP
+		[ContextMenu("ChunkGenZonesCreate")]
+		private void ChunkGenZonesCreate()
+		{
+			var chunkGenZones = new System.Collections.Generic.List<CustomRenderTextureUpdateZone>();
+			chunkGenZones.Add(new CustomRenderTextureUpdateZone
+			{
+				updateZoneCenter = new Vector3(128, 65, 0.5f),
+				updateZoneSize = new Vector3(256, 130, 1),
+				rotation = 0,
+				passIndex = -1,
+				needSwap = false
+			});
+
+			for (int z = -8; z < 24; z += 4)
+			{
+				for (int x = -8; x < 24; x += 4)
+				{
+					for (int l = -6; l <= 6; l++)
+					{
+						int width = l < -4 || l > 4 ? 4 : 6;
+						int minX = x - width;
+						int maxX = x + 3 + width;
+						int minZ = z + l;
+						int maxZ = minZ + 3;
+						if (maxX < 0) continue;
+						if (minX > 15) continue;
+						if (maxZ < 0) continue;
+						if (minZ > 15) continue;
+						chunkGenZones.Add(new CustomRenderTextureUpdateZone
+						{
+							updateZoneCenter = new Vector3(x, z, l),
+							updateZoneSize = new Vector3(1, 1, 1),
+							rotation = 0,
+							passIndex = -1,
+							needSwap = false
+						});
+					}
+				}
+			}
+
+			Debug.Log("Terrain zone index (zero-based): " + chunkGenZones.Count, this);
+			chunkGenZones.Add(new CustomRenderTextureUpdateZone
+			{
+				updateZoneCenter = new Vector3(128, 65, 0.5f),
+				updateZoneSize = new Vector3(256, 130, 1),
+				rotation = 0,
+				passIndex = -1,
+				needSwap = false
+			});
+
+			for (int z = -4; z < 20; z += 4)
+			{
+				for (int x = -4; x < 20; x += 4)
+				{
+					for (int l = -4; l <= 4; l++)
+					{
+						int minZ = z + l;
+						int maxZ = minZ + 3;
+						if (maxZ < 0) continue;
+						if (minZ > 15) continue;
+						chunkGenZones.Add(new CustomRenderTextureUpdateZone
+						{
+							updateZoneCenter = new Vector3(x, z, l),
+							updateZoneSize = new Vector3(1, 1, 1),
+							rotation = 0,
+							passIndex = -1,
+							needSwap = false
+						});
+					}
+				}
+			}
+
+			for (int z = -4; z < 20; z += 4)
+			{
+				for (int x = -4; x < 20; x += 4)
+				{
+					for (int l = -3; l <= 3; l++)
+					{
+						int minZ = z + l;
+						int maxZ = minZ + 3;
+						if (maxZ < 0) continue;
+						if (minZ > 15) continue;
+						chunkGenZones.Add(new CustomRenderTextureUpdateZone
+						{
+							updateZoneCenter = new Vector3(x, z, l),
+							updateZoneSize = new Vector3(1, 1, 1),
+							rotation = 0,
+							passIndex = -1,
+							needSwap = false
+						});
+					}
+				}
+			}
+
+			chunkGenerator.SetUpdateZones(chunkGenZones.ToArray());
+			Debug.Log("Chunk generation zones: " + chunkGenZones.Count);
+		}
+
 		[ContextMenu("Generate queue")]
 		public void GenerateQueue()
 		{

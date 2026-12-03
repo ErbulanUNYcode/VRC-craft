@@ -30,7 +30,6 @@ namespace VRC_MINE.World
 		[SerializeField] private ChunkMeshGenerator chunkMeshGenerator;
 
 		[SerializeField] private GameObject chunkRendererPrefab;
-		[SerializeField] private GameObject chunkPrefab;
 
 		[SerializeField] private Material worldMaterial;
 
@@ -107,27 +106,20 @@ namespace VRC_MINE.World
 			{
 				int x = chunkMeshOrder[i] & 15, z = chunkMeshOrder[i] >> 4;
 				ChunkMeshType meshType = chunkMeshTypes[x + z * 16];
-				GameObject chunk;
+				GameObject chunk = Instantiate(chunkRendererPrefab, transform);
+				var filter = chunk.GetComponentInChildren<MeshFilter>();
 				if (meshType == ChunkMeshType.NN)
 				{
-					chunk = Instantiate(chunkPrefab, transform);
+					filter.sharedMesh = null;
 				}
 				else
 				{
-					chunk = Instantiate(chunkRendererPrefab, transform);
-					chunk.GetComponentInChildren<MeshFilter>().sharedMesh = chunkMeshGenerator.GetMesh(meshType);
+					filter.sharedMesh = chunkMeshGenerator.GetMesh(meshType);
 					if (worldMaterial != null) chunk.GetComponentInChildren<Renderer>().sharedMaterial = worldMaterial;
 				}
 
 				chunk.transform.localPosition = new Vector3(x * 32 - 256, 0, z * 32 - 256);
-				SmartChunk[] components = chunk.GetComponents<SmartChunk>();
-				int chunkX = (x * 2 - 16) & 31;
-				int chunkZ = (z * 2 - 16) & 31;
-				int index = chunkX + (chunkZ << 5);
-				smartChunks[index] = components[0];
-				smartChunks[index + 1] = components[1];
-				smartChunks[index + 32] = components[2];
-				smartChunks[index + 33] = components[3];
+				System.Array.Copy(chunk.GetComponents<SmartChunk>(), 0, smartChunks, i * 4, 4);
 			}
 		}
 

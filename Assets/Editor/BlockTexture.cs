@@ -19,6 +19,12 @@ namespace VRC_MINE.Tools
 		[SerializeField]
 		private SideData[] leaves = new SideData[6];
 
+		[HideInInspector, SerializeField]
+		private SideData[] snow = new SideData[6];
+
+		public SideData GetSnow(BlockSide side) => snow[(int)side];
+		public void SetSnow(BlockSide side, SideData value) => snow[(int)side] = value;
+
 		public void SetSide(BlockSide side, SideData value)
 		{
 			sides[(int)side] = value;
@@ -83,7 +89,16 @@ namespace VRC_MINE.Tools
 		}
 		internal Color32[] GetLeaveData(BlockSide side)
 		{
-			var mask = leaves[(int)side];
+			return GetMaskData(leaves[(int)side], side);
+		}
+
+		internal Color32[] GetSnowData(BlockSide side)
+		{
+			return GetMaskData(GetSnow(side), side);
+		}
+
+		private Color32[] GetMaskData(SideData mask, BlockSide side)
+		{
 			var main = sides[(int)side];
 			mask.flipDiagonal = main.flipDiagonal;
 			mask.flipHorizontal = main.flipHorizontal;
@@ -379,6 +394,7 @@ namespace VRC_MINE.Tools
 			mat.SetTexture("_MainTex", s.texture == null ? Texture2D.blackTexture : s.texture);
 			var mask = asset.GetLeave(side);
 			mat.SetTexture("_MaskTex", mask.texture == null ? transparentMask : mask.texture);
+			mat.SetTexture("_SnowTex", asset.GetSnow(side).texture ?? transparentMask);
 			mat.SetColor("_LeafTint", asset.leafTint);
 			mat.SetColor("_BiomeLeafColor", new Color(0.45f, 1f, 0.45f, 1f));
 			GL.PushMatrix();
@@ -501,14 +517,21 @@ namespace VRC_MINE.Tools
 			bool sideClicked = !changed &&
 				IsInside(p[a], p[b], p[c], p[d], Event.current.mousePosition) &&
 				e.type == EventType.MouseUp &&
-				(e.button == 1 || (e.button == 0 && firstMouse == e.mousePosition));
+				(e.button == 1 || e.button == 2 || (e.button == 0 && firstMouse == e.mousePosition));
 			if (sideClicked)
 			{
 				bool selectMask = e.button == 1;
+				bool selectSnow = e.button == 2;
 				TexturePickerWindow.Open(tex =>
 				{
-					Undo.RecordObject(asset, selectMask ? "Change Biome Mask" : "Change Block Texture");
-					if (selectMask)
+					Undo.RecordObject(asset, selectSnow ? "Change Snow Mask" : selectMask ? "Change Biome Mask" : "Change Block Texture");
+					if (selectSnow)
+					{
+						var mask = asset.GetSnow(side);
+						mask.texture = tex;
+						asset.SetSnow(side, mask);
+					}
+					else if (selectMask)
 					{
 						var mask = asset.GetLeave(side);
 						mask.texture = tex;

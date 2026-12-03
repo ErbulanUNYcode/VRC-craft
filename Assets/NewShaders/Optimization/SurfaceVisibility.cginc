@@ -1,11 +1,11 @@
 #ifndef VRC_MINE_SURFACE_VISIBILITY
 #define VRC_MINE_SURFACE_VISIBILITY
+uint _AirLimit;
+
 bool ShouldDrawFaceOneWay(uint firstID, uint secondID)
 {
-    if (firstID == 0u) return secondID != 0u; // air
-    if (firstID > 8u) return false; // block
-    if (firstID >= 2u && firstID <= 8u) return true; // leaf
-    if (firstID == 1u) return secondID != 1u; // glass
-    return false;
+    if (firstID < _AirLimit) return secondID >= _AirLimit;
+    if (firstID == _AirLimit) return secondID != _AirLimit;
+    return firstID < _AirLimit + 19u;
 }
 #endif

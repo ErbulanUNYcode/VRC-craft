@@ -85,6 +85,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _AirLimit: 1
     - _BumpScale: 1
     - _ChunkX: 13
     - _ChunkY: 13

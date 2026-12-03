@@ -7,6 +7,7 @@ Shader "VRC_MINE/Editor/TerrainView"
 
     SubShader
     {
+        Cull Off
         Tags { "RenderType"="Opaque" }
 
         //Blend One One
@@ -56,7 +57,7 @@ Shader "VRC_MINE/Editor/TerrainView"
             {
                 int2 uv = i.uv;
                 float4 r = float4(_MainTex.Load(int3(uv, 0)));
-                return r/255;
+                return fixed4(r.rgb / 255.0, 1);
             }
 
             ENDCG

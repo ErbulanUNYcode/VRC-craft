@@ -110,7 +110,7 @@ Shader "VRC_MINE/TerrainGenerator"
                 float4(43,  6, 3, 1), // Plain
                 float4(44,  8, 5, 2), // Forest
                 float4(44,  7, 4, 2), // BrichForest
-                float4(44,  6, 4, 2), // SakuraForest
+                float4(52,  6, 4, 2), // SakuraForest
 
                 float4(42,  7, 5, 3), // Desert
                 float4(44,  8, 5, 2), // Savanna
@@ -142,7 +142,7 @@ Shader "VRC_MINE/TerrainGenerator"
                 float4(58, 10, 0.84, 0.23), // Plain
                 float4(65, 13, 0.75, 0.20), // Forest
                 float4(62, 11, 0.78, 0.21), // BrichForest
-                float4(60, 10, 0.80, 0.22), // SakuraForest
+                float4(52,  0, 1.00, 0.22), // SakuraForest
 
                 float4(61,  9, 0.80, 0.13), // Desert
                 float4(65, 11, 0.74, 0.16), // Savanna
@@ -403,7 +403,7 @@ Shader "VRC_MINE/TerrainGenerator"
                     resultB+=32+((fbm(0.125*pos+686,3)<type)*64)+((noise01(0.13*pos,0.9)>0.8)*128);
                 }
 
-                if(height>tHeight-2+fbm(0.0625*pos+954,3)*10)
+                if((resultB & 31) != 12 && height>tHeight-2+fbm(0.0625*pos+954,3)*10)
                 {
                     height+=128;
                     if(biomesWeights[17].x>0.2) resultB = 17+(resultB>>5<<5);

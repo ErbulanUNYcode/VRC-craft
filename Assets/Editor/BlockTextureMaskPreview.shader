@@ -4,6 +4,7 @@ Shader "Hidden/MineTools/BlockTextureMaskPreview"
     {
         _MainTex ("Main Texture", 2D) = "black" {}
         _MaskTex ("Biome Mask", 2D) = "black" {}
+        _SnowTex ("Snow Mask", 2D) = "black" {}
         _MaskTint ("Mask Tint", Color) = (0.35, 1, 0.35, 1)
         _LeafTint ("Leaf Tint", Color) = (1, 1, 1, 1)
         _BiomeLeafColor ("Preview Biome Leaf Color", Color) = (0.45, 1, 0.45, 1)
@@ -23,6 +24,7 @@ Shader "Hidden/MineTools/BlockTextureMaskPreview"
 
             sampler2D _MainTex;
             sampler2D _MaskTex;
+            sampler2D _SnowTex;
             fixed4 _MaskTint;
             fixed4 _LeafTint;
             fixed4 _BiomeLeafColor;
@@ -51,6 +53,12 @@ Shader "Hidden/MineTools/BlockTextureMaskPreview"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 color = tex2D(_MainTex, i.uv);
+                fixed4 snow = tex2D(_SnowTex, i.uv);
+                if (snow.a > 0.5)
+                {
+                    color.rgb = lerp(0.8, 1.0, snow.rgb);
+                    return color;
+                }
                 fixed4 maskPixel = tex2D(_MaskTex, i.uv);
                 if (maskPixel.a > 0.5)
                 {

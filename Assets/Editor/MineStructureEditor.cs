@@ -13,7 +13,6 @@ namespace VRC_MINE.Tools
 		#region base
 		private Vector3Int size;
 		private Vector3Int root;
-		private int rootOffsetMask;
 		private int variableHeight;
 		#endregion
 		private struct ZoneData
@@ -23,9 +22,9 @@ namespace VRC_MINE.Tools
 			public byte red;
 			public byte green;
 			public byte blue;
-			public byte settings;
+			public int settings;
 
-			public ZoneData(Vector2Int pos, Vector2Int size, byte red, byte green, byte blue, byte settings)
+			public ZoneData(Vector2Int pos, Vector2Int size, byte red, byte green, byte blue, int settings)
 			{
 				this.pos = pos;
 				this.size = size;
@@ -39,18 +38,23 @@ namespace VRC_MINE.Tools
 		private List<ZoneData>[] zones;
 		#region editor
 		private int layer;
+		private Vector3Int structureShift;
 		private readonly Vector2[] blockListScroll = new Vector2[4];
 		private MineAtlas atlas;
 		private Dictionary<byte, BlockTexture> blockList;
 		private readonly byte[] selectedBlocks = { 255, 255, 255 };
 		private int appearanceProbability = 3;
 		private bool appearanceXYZ;
-		private bool variantXYZ;
+		private int variantMode;
+		private bool variantSalt;
 		private bool useBlueVariant = true;
 		private bool protectedPriority;
 		private bool mandatoryPriority;
 		private bool zoneDrawStarted = false;
 		private bool previewRotateStarted = false;
+		private bool previewPanStarted;
+		private float previewZoom = 1f;
+		private Vector2 previewPan;
 		private Vector2Int zoneDrawStartPos;
 		private Texture2D preview;
 		private Texture2D distributionPreview;
@@ -65,17 +69,19 @@ namespace VRC_MINE.Tools
 		private bool hasStructureChanges;
 		#endregion
 
-		private byte BrushSettings
+		private int BrushSettings
 		{
 			get
 			{
 				int value = appearanceProbability & 3;
 				if (appearanceXYZ) value |= 1 << 2;
-				if (variantXYZ) value |= 1 << 3;
+				value |= (variantMode & 1) << 3;
+				value |= (variantMode & 2) << 6;
+				if (variantSalt) value |= 1 << 8;
 				if (protectedPriority) value |= 1 << 4;
 				if (mandatoryPriority) value |= 1 << 5;
 				if (useBlueVariant) value |= 1 << 6;
-				return (byte)value;
+				return value;
 			}
 		}
 		private void MarkDirty()
@@ -86,6 +92,7 @@ namespace VRC_MINE.Tools
 
 		private void OnDisable()
 		{
+			Undo.undoRedoPerformed -= ReloadAfterUndo;
 			if (hasStructureChanges && targetComponent != null && !EditorApplication.isCompiling)
 			{
 				AssetDatabase.SaveAssetIfDirty(targetComponent);
@@ -101,13 +108,60 @@ namespace VRC_MINE.Tools
 			if (distributionPreview != null) DestroyImmediate(distributionPreview);
 		}
 
-		private void ApplyModifiedProperties()
+		private void ShiftStructure()
+		{
+			for (int z = 0; z < zones.Length; z++)
+			{
+				if (zones[z].Count == 0) continue;
+				long targetZ = (long)z + structureShift.z;
+				if (targetZ < 0 || targetZ >= size.z)
+				{
+					EditorUtility.DisplayDialog("Сдвиг структуры", "Сдвиг выходит за границы по Z.", "OK");
+					return;
+				}
+				foreach (var zone in zones[z])
+				{
+					long targetX = (long)zone.pos.x + structureShift.x;
+					if (targetX < 0 || targetX + zone.size.x > size.x)
+					{
+						EditorUtility.DisplayDialog("Сдвиг структуры", "Сдвиг выходит за границы по X.", "OK");
+						return;
+					}
+				}
+			}
+
+			var shifted = new List<ZoneData>[zones.Length];
+			for (int z = 0; z < shifted.Length; z++)
+			{
+				shifted[z] = new List<ZoneData>();
+				long sourceZ = (long)z - structureShift.z;
+				if (sourceZ < 0 || sourceZ >= zones.Length) continue;
+				foreach (var oldZone in zones[(int)sourceZ])
+				{
+					var zone = oldZone;
+					long startY = (long)zone.pos.y + structureShift.y;
+					long endY = Math.Min(size.y, startY + zone.size.y);
+					startY = Math.Max(0, startY);
+					if (endY <= startY) continue;
+					zone.pos.x += structureShift.x;
+					zone.pos.y = (int)startY;
+					zone.size.y = (int)(endY - startY);
+					shifted[z].Add(zone);
+				}
+			}
+			zones = shifted;
+			layer = (int)Math.Max(0, Math.Min(size.z - 1, (long)layer + structureShift.z));
+			structureShift = Vector3Int.zero;
+			ApplyModifiedProperties("Shift structure");
+		}
+
+		private void ApplyModifiedProperties(string undoName = "Edit structure zones")
 		{
 			List<Vector2Int> positions = new List<Vector2Int>();
 			List<Vector2Int> sizes = new List<Vector2Int>();
-			List<int> redIDs = new List<int>();
-			List<int> greenIDs = new List<int>();
-			List<int> blueIDs = new List<int>();
+			var red = new List<BlockTexture>();
+			var green = new List<BlockTexture>();
+			var blue = new List<BlockTexture>();
 			List<int> settings = new List<int>();
 			for (int i = 0; i < zones.Length; i++)
 			{
@@ -117,9 +171,9 @@ namespace VRC_MINE.Tools
 					var zone = layerZone[j];
 					positions.Add(zone.pos);
 					sizes.Add(zone.size);
-					redIDs.Add(zone.red);
-					greenIDs.Add(zone.green);
-					blueIDs.Add(zone.blue);
+					red.Add(zone.red == 0 ? null : blockList[zone.red]);
+					green.Add(zone.green == 0 ? null : blockList[zone.green]);
+					blue.Add(zone.blue == 0 ? null : blockList[zone.blue]);
 					settings.Add(zone.settings);
 				}
 			}
@@ -131,12 +185,13 @@ namespace VRC_MINE.Tools
 				counter += zones[i].Count;
 			}
 
+			if (undoName != null) Undo.RecordObject(targetComponent, undoName);
 			targetComponent.UpdateProperties(
 				positions.ToArray(),
 				sizes.ToArray(),
-				redIDs.ToArray(),
-				greenIDs.ToArray(),
-				blueIDs.ToArray(),
+				red.ToArray(),
+				green.ToArray(),
+				blue.ToArray(),
 				settings.ToArray(),
 				layers);
 			MarkDirty();
@@ -146,6 +201,7 @@ namespace VRC_MINE.Tools
 		#region init
 		private void OnEnable()
 		{
+			targetComponent = (MineStructure)target;
 			CreateProbabilityPatterns();
 			Shader shader = Shader.Find("Hidden/MineTools/StructurePreview");
 
@@ -154,7 +210,6 @@ namespace VRC_MINE.Tools
 				hideFlags = HideFlags.HideAndDontSave,
 				color = Color.white
 			};
-			targetComponent = (MineStructure)target;
 			if (EditorPrefs.HasKey("MineStructureEditorAtlas"))
 			{
 				atlas = AssetDatabase.LoadAssetAtPath<MineAtlas>(AssetDatabase.GUIDToAssetPath(EditorPrefs.GetString("MineStructureEditorAtlas")));
@@ -162,6 +217,17 @@ namespace VRC_MINE.Tools
 			}
 
 			ReLoad();
+			Undo.undoRedoPerformed += ReloadAfterUndo;
+		}
+
+		private void ReloadAfterUndo()
+		{
+			zoneDrawStarted = false;
+			for (int i = 0; i < selectedBlocks.Length; i++) selectedBlocks[i] = byte.MaxValue;
+			ReLoad();
+			layer = Mathf.Clamp(layer, 0, size.z - 1);
+			hasStructureChanges = true;
+			Repaint();
 		}
 
 		private void CreateProbabilityPatterns()
@@ -172,7 +238,7 @@ namespace VRC_MINE.Tools
 				{
 					var texture = new Texture2D(16, 16, TextureFormat.RGBA32, false, true)
 					{
-						name = $"Structure probability {(probability + 1) * 25}% {(dimensions == 0 ? "XZ" : "XYZ")}",
+						name = $"Structure probability {(probability + 1) * 25}% {(dimensions == 0 ? "Y" : "XYZ")}",
 						filterMode = FilterMode.Point,
 						wrapMode = TextureWrapMode.Repeat,
 						hideFlags = HideFlags.HideAndDontSave
@@ -185,7 +251,7 @@ namespace VRC_MINE.Tools
 							bool enabled;
 							if (dimensions == 0)
 							{
-								int sample = ((x & 1) << 1) | ((x >> 1) & 1);
+								int sample = ((y & 1) << 1) | ((y >> 1) & 1);
 								enabled = sample <= probability;
 							}
 							else
@@ -212,27 +278,15 @@ namespace VRC_MINE.Tools
 			serializedComponent.Update();
 			#region base
 			size = serializedComponent.FindProperty("size").vector3IntValue;
-			var rootProperty = serializedComponent.FindProperty("root");
-			var rootOffsetProperty = serializedComponent.FindProperty("rootOffsetMask");
-			rootOffsetMask = rootOffsetProperty.intValue & 3;
-			if ((size.x & 1) != 0) rootOffsetMask &= ~1;
-			if ((size.z & 1) != 0) rootOffsetMask &= ~2;
-			root = CalculateRoot(size, rootOffsetMask);
-			if (rootProperty.vector3IntValue != root || rootOffsetProperty.intValue != rootOffsetMask)
-			{
-				rootOffsetProperty.intValue = rootOffsetMask;
-				rootProperty.vector3IntValue = root;
-				serializedComponent.ApplyModifiedProperties();
-				MarkDirty();
-			}
-			variableHeight = Mathf.Clamp(serializedComponent.FindProperty("variableHeight").intValue, 0, 7);
+			root = serializedComponent.FindProperty("root").vector3IntValue;
+			variableHeight = Mathf.Clamp(serializedComponent.FindProperty("variableHeight").intValue, 0, 15);
 			#endregion
 			#region main
 			var positions = GetVector2IntArrayProperty("positions");
 			var sizes = GetVector2IntArrayProperty("sizes");
-			var redIDs = GetIntArrayProperty("redIDs");
-			var greenIDs = GetIntArrayProperty("greenIDs");
-			var blueIDs = GetIntArrayProperty("blueIDs");
+			var red = serializedComponent.FindProperty("red");
+			var green = serializedComponent.FindProperty("green");
+			var blue = serializedComponent.FindProperty("blue");
 			var settings = GetIntArrayProperty("settings");
 			var layersProperty = serializedComponent.FindProperty("layers");
 			if (layersProperty.arraySize != size.z)
@@ -242,6 +296,8 @@ namespace VRC_MINE.Tools
 			}
 			var layers = GetVector2IntArrayProperty("layers");
 
+			blockList = new Dictionary<byte, BlockTexture>();
+			foreach (var block in targetComponent.blockPalette) GetPaletteIndex(block);
 			zones = new List<ZoneData>[layers.Length];
 			for (int i = 0; i < zones.Length; i++)
 			{
@@ -251,24 +307,10 @@ namespace VRC_MINE.Tools
 					zones[i].Add(new ZoneData(
 						positions[j],
 						sizes[j],
-						(byte)redIDs[j],
-						(byte)greenIDs[j],
-						(byte)blueIDs[j],
-						(byte)settings[j]));
-				}
-			}
-			#endregion
-			#region blockList
-			var prop = serializedComponent.FindProperty("blockList");
-			blockList = new Dictionary<byte, BlockTexture>();
-			if (atlas != null && prop != null)
-			{
-				var atlasProp = new SerializedObject(atlas).FindProperty("blocks");
-				for (int i = 0; i < prop.arraySize; i++)
-				{
-					var id = (byte)prop.GetArrayElementAtIndex(i).intValue;
-					var bt = atlasProp.GetArrayElementAtIndex(id).objectReferenceValue as BlockTexture;
-					blockList.Add(id, bt);
+						GetPaletteIndex((BlockTexture)red.GetArrayElementAtIndex(j).objectReferenceValue),
+						GetPaletteIndex((BlockTexture)green.GetArrayElementAtIndex(j).objectReferenceValue),
+						GetPaletteIndex((BlockTexture)blue.GetArrayElementAtIndex(j).objectReferenceValue),
+						settings[j]));
 				}
 			}
 			#endregion
@@ -302,13 +344,19 @@ namespace VRC_MINE.Tools
 						{
 							int px = zone.pos.x + x;
 							int py = zone.pos.y + y;
-							bool appearanceUsesY = (zone.settings & (1 << 2)) != 0;
-							uint appearanceHash = PreviewHash(px, appearanceUsesY ? py : 0, i, previewRandomSeed);
+							bool appearanceXYZ = (zone.settings & (1 << 2)) != 0;
+							uint appearanceHash = PreviewHash(appearanceXYZ ? px : 0, py,
+								appearanceXYZ ? i : 0, previewRandomSeed);
 							int probability = (zone.settings & 3) + 1;
 							if ((appearanceHash & 3u) >= probability) continue;
 
-							bool variantUsesY = (zone.settings & (1 << 3)) != 0;
-							uint variantHash = PreviewHash(px, variantUsesY ? py : 0, i, previewRandomSeed + 7919);
+							int mode = VariantMode(zone.settings);
+							int seed = previewRandomSeed + 7919;
+							bool alternateSalt = (zone.settings & (1 << 8)) != 0;
+							if (alternateSalt && mode != 3) seed ^= 0x5BD1E995;
+							uint variantHash = PreviewHash(mode < 2 ? px : 0,
+								mode == 1 || mode == 2 ? py : 0, mode < 2 ? i : 0, seed);
+							if (alternateSalt && mode == 3) variantHash >>= 2;
 							int variantCount = (zone.settings & (1 << 6)) != 0 ? 3 : 2;
 							int variant = (int)(variantHash % (uint)variantCount);
 							byte id = variant == 0 ? zone.red : variant == 1 ? zone.green : zone.blue;
@@ -343,34 +391,6 @@ namespace VRC_MINE.Tools
 			return array;
 		}
 		#endregion
-		private static Vector3Int CalculateRoot(Vector3Int structureSize, int offsetMask)
-		{
-			return new Vector3Int(
-				(structureSize.x - 1) / 2 + ((offsetMask & 1) != 0 ? 1 : 0),
-				0,
-				(structureSize.z - 1) / 2 + ((offsetMask & 2) != 0 ? 1 : 0));
-		}
-
-		private void SetRootOffsetMask(int offsetMask)
-		{
-			rootOffsetMask = offsetMask & 3;
-			if ((size.x & 1) != 0) rootOffsetMask &= ~1;
-			if ((size.z & 1) != 0) rootOffsetMask &= ~2;
-			root = CalculateRoot(size, rootOffsetMask);
-			serializedComponent.FindProperty("rootOffsetMask").intValue = rootOffsetMask;
-			serializedComponent.FindProperty("root").vector3IntValue = root;
-			serializedComponent.ApplyModifiedProperties();
-			MarkDirty();
-			Repaint();
-		}
-
-		private bool HasPlacedData()
-		{
-			if (zones == null) return false;
-			for (int i = 0; i < zones.Length; i++)
-				if (zones[i] != null && zones[i].Count > 0) return true;
-			return false;
-		}
 
 		private bool IsBlockUsed(byte id)
 		{
@@ -383,12 +403,63 @@ namespace VRC_MINE.Tools
 			return false;
 		}
 
-		private void SyncBlockList()
+		private byte GetPaletteIndex(BlockTexture block)
 		{
-			targetComponent.blockList = new int[blockList.Count];
+			if (block == null) return 0;
+			foreach (var entry in blockList)
+				if (entry.Value == block) return entry.Key;
+			for (int index = 1; index < byte.MaxValue; index++)
+			{
+				if (blockList.ContainsKey((byte)index)) continue;
+				blockList.Add((byte)index, block);
+				return (byte)index;
+			}
+			throw new System.InvalidOperationException("Палитра структуры заполнена.");
+		}
+
+		private void SyncBlockList(bool recordUndo = true)
+		{
+			if (recordUndo) Undo.RecordObject(targetComponent, "Edit structure palette");
+			targetComponent.blockPalette = new BlockTexture[blockList.Count];
 			int i = 0;
-			foreach (var entry in blockList) targetComponent.blockList[i++] = entry.Key;
+			foreach (var entry in blockList) targetComponent.blockPalette[i++] = entry.Value;
 			MarkDirty();
+		}
+
+		private void ReplaceBlock(byte source, BlockTexture original, BlockTexture replacement)
+		{
+			if (targetComponent == null || replacement == null || replacement == original ||
+				!blockList.TryGetValue(source, out var current) || current != original) return;
+
+			byte destination = source;
+			foreach (var entry in blockList)
+			{
+				if (entry.Value != replacement) continue;
+				destination = entry.Key;
+				break;
+			}
+
+			Undo.RecordObject(targetComponent, "Replace structure block");
+			if (destination == source)
+				blockList[source] = replacement;
+			else
+			{
+				foreach (var layerZones in zones)
+					for (int i = 0; i < layerZones.Count; i++)
+					{
+						var zone = layerZones[i];
+						if (zone.red == source) zone.red = destination;
+						if (zone.green == source) zone.green = destination;
+						if (zone.blue == source) zone.blue = destination;
+						layerZones[i] = zone;
+					}
+				for (int i = 0; i < selectedBlocks.Length; i++)
+					if (selectedBlocks[i] == source) selectedBlocks[i] = destination;
+				blockList.Remove(source);
+			}
+			SyncBlockList(false);
+			ApplyModifiedProperties(null);
+			Repaint();
 		}
 
 		private byte DrawBlockPanel(Rect viewport, int panel, Color tint, bool library)
@@ -396,6 +467,8 @@ namespace VRC_MINE.Tools
 			EditorGUI.DrawRect(viewport, tint);
 			GUI.Label(new Rect(viewport.x + 4, viewport.y + 1, viewport.width - 8, 17), library ? "Blocks" : "RGB"[panel - 1].ToString(), EditorStyles.miniBoldLabel);
 			Rect scrollRect = new Rect(viewport.x, viewport.y + 18, viewport.width, viewport.height - 18);
+			bool replaceClick = library && atlas != null && Event.current.type == EventType.MouseUp &&
+				Event.current.button == 2 && scrollRect.Contains(Event.current.mousePosition);
 			float cell = Mathf.Max(24, (scrollRect.width - 13) / 2);
 			int count = blockList.Count + 1;
 			Rect contentRect = new Rect(0, 0, scrollRect.width - 13, Mathf.Max(scrollRect.height + .1f, Mathf.Ceil(count / 2f) * cell));
@@ -408,7 +481,17 @@ namespace VRC_MINE.Tools
 			{
 				button.x = (i % 2) * cell + 1;
 				button.y = (i / 2) * cell + 1;
-				if (GUI.Button(button, new GUIContent("", entry.Value == null ? "" : entry.Value.name), style))
+				if (replaceClick && button.Contains(Event.current.mousePosition))
+				{
+					byte source = entry.Key;
+					var original = entry.Value;
+					MineStructureBlockCreator.Open(block => ReplaceBlock(source, original, block));
+					Event.current.Use();
+					replaceClick = false;
+				}
+				string tooltip = entry.Value == null ? "" : entry.Value.name;
+				if (library) tooltip += "\nMiddle-click to replace throughout the structure.";
+				if (GUI.Button(button, new GUIContent("", tooltip), style))
 				{
 					if (library && Event.current.button == 1) delete = entry.Key;
 					else if (library && Event.current.button == 0)
@@ -445,8 +528,7 @@ namespace VRC_MINE.Tools
 				{
 					MineStructureBlockCreator.Open(block =>
 					{
-						if (blockList.ContainsKey(block.id)) return;
-						blockList.Add(block.id, block.blockTex);
+						GetPaletteIndex(block);
 						SyncBlockList();
 					});
 				}
@@ -462,6 +544,8 @@ namespace VRC_MINE.Tools
 			GUI.EndScrollView();
 			return delete;
 		}
+
+		private static int VariantMode(int settings) => ((settings >> 3) & 1) | ((settings >> 6) & 2);
 
 		private void DrawZoneVisualization(Rect zoneRect, ZoneData zone, Color outlineColor)
 		{
@@ -479,6 +563,8 @@ namespace VRC_MINE.Tools
 			Handles.color = new Color(outlineColor.r, outlineColor.g, outlineColor.b, .85f);
 			float blockWidth = zoneRect.width / zone.size.x;
 			float blockHeight = zoneRect.height / zone.size.y;
+			int mode = VariantMode(zone.settings);
+			if (mode < 2)
 			for (int blockX = 0; blockX < zone.size.x; blockX++)
 			{
 				for (int division = 1; division <= 3; division++)
@@ -487,7 +573,7 @@ namespace VRC_MINE.Tools
 					Handles.DrawAAPolyLine(1f, new Vector3(x, zoneRect.yMin), new Vector3(x, zoneRect.yMax));
 				}
 			}
-			if ((zone.settings & (1 << 3)) != 0)
+			if (mode == 1 || mode == 2)
 				for (int blockY = 0; blockY < zone.size.y; blockY++)
 					for (int division = 1; division <= 3; division++)
 					{
@@ -525,6 +611,12 @@ namespace VRC_MINE.Tools
 			EditorGUILayout.PropertyField(serializedComponent.FindProperty("noiseMax"), new GUIContent("Noise Upper Limit"));
 			EditorGUILayout.PropertyField(serializedComponent.FindProperty("noiseScale"), new GUIContent("Noise Scale"));
 			EditorGUILayout.PropertyField(serializedComponent.FindProperty("allowMirroring"), new GUIContent("Allow Mirroring"));
+			var rotationOnly = serializedComponent.FindProperty("rotationOnly");
+			EditorGUILayout.PropertyField(rotationOnly, new GUIContent("90° Only"));
+			using (new EditorGUI.DisabledScope(rotationOnly.boolValue))
+				EditorGUILayout.PropertyField(serializedComponent.FindProperty("allowRotation"), new GUIContent("Allow 90° Rotation"));
+			EditorGUILayout.PropertyField(serializedComponent.FindProperty("allowShallowWater"), new GUIContent("Allow Shallow Water Growth"));
+			EditorGUILayout.PropertyField(serializedComponent.FindProperty("plantRootTwoBlocksDeep"), new GUIContent("Deep Planting"));
 			if (EditorGUI.EndChangeCheck())
 			{
 				serializedComponent.ApplyModifiedProperties();
@@ -536,27 +628,46 @@ namespace VRC_MINE.Tools
 		private void DrawStructureInspector()
 		{
 			#region base
-			var newSize = EditorGUILayout.Vector3IntField("size", size);
-			newSize = new Vector3Int(
-				Mathf.Clamp(newSize.x, 2, 9),
-				Mathf.Clamp(newSize.y, 3, 34),
-				Mathf.Clamp(newSize.z, 2, 9));
-			if (newSize != size)
+			int negativeX = Mathf.Clamp(EditorGUILayout.DelayedIntField("-X", root.x), 1, 6);
+			int positiveX = Mathf.Clamp(EditorGUILayout.DelayedIntField("+X", size.x - 1 - root.x), 1, 6);
+			int negativeZ = Mathf.Clamp(EditorGUILayout.DelayedIntField("-Z", root.z), 1, 6);
+			int positiveZ = Mathf.Clamp(EditorGUILayout.DelayedIntField("+Z", size.z - 1 - root.z), 1, 6);
+			int height = Mathf.Clamp(EditorGUILayout.DelayedIntField("height", size.y), 3, 34);
+			var newRoot = new Vector3Int(negativeX, 0, negativeZ);
+			var newSize = new Vector3Int(negativeX + 1 + positiveX, height, negativeZ + 1 + positiveZ);
+			if (newSize != size || newRoot != root)
 			{
-				if (!HasPlacedData() || EditorUtility.DisplayDialog(
-					"Resize Structure",
-					"Resizing the structure will delete all placed data.\r\n\r\nContinue?",
-					"Yes",
-					"No"
-				))
+				Undo.RecordObject(targetComponent, "Resize structure");
+				var resized = new List<ZoneData>[newSize.z];
+				for (int z = 0; z < resized.Length; z++)
 				{
-					size = newSize;
-					targetComponent.ResetProperties(size);
-					MarkDirty();
-					ReLoad();
+					resized[z] = new List<ZoneData>();
+					int oldLayer = z + root.z - newRoot.z;
+					if (oldLayer < 0 || oldLayer >= zones.Length) continue;
+					foreach (var oldZone in zones[oldLayer])
+					{
+						var zone = oldZone;
+						var start = zone.pos + new Vector2Int(newRoot.x - root.x, 0);
+						var end = Vector2Int.Min(start + zone.size, new Vector2Int(newSize.x, newSize.y));
+						zone.pos = Vector2Int.Max(start, Vector2Int.zero);
+						zone.size = end - zone.pos;
+						if (zone.size.x > 0 && zone.size.y > 0) resized[z].Add(zone);
+					}
 				}
+				zones = resized;
+				layer = Mathf.Clamp(layer + newRoot.z - root.z, 0, newSize.z - 1);
+				root = newRoot;
+				size = newSize;
+				serializedComponent.FindProperty("root").vector3IntValue = root;
+				serializedComponent.FindProperty("size").vector3IntValue = size;
+				serializedComponent.FindProperty("extentNegativeX").intValue = negativeX;
+				serializedComponent.FindProperty("extentPositiveX").intValue = positiveX;
+				serializedComponent.FindProperty("extentNegativeZ").intValue = negativeZ;
+				serializedComponent.FindProperty("extentPositiveZ").intValue = positiveZ;
+				serializedComponent.ApplyModifiedPropertiesWithoutUndo();
+				ApplyModifiedProperties(null);
 			}
-			var newVariableHeight = EditorGUILayout.IntSlider("variable height", variableHeight, 0, 7);
+			var newVariableHeight = EditorGUILayout.IntSlider("variable height", variableHeight, 0, 15);
 			if (newVariableHeight != variableHeight)
 			{
 				variableHeight = newVariableHeight;
@@ -565,21 +676,9 @@ namespace VRC_MINE.Tools
 				MarkDirty();
 			}
 			EditorGUILayout.LabelField("root", root.ToString());
-			int newRootOffsetMask = rootOffsetMask;
-			EditorGUI.BeginDisabledGroup((size.x & 1) != 0);
-			if (EditorGUILayout.Toggle("root offset X (+1)", (rootOffsetMask & 1) != 0))
-				newRootOffsetMask |= 1;
-			else
-				newRootOffsetMask &= ~1;
-			EditorGUI.EndDisabledGroup();
-			EditorGUI.BeginDisabledGroup((size.z & 1) != 0);
-			if (EditorGUILayout.Toggle("root offset Z (+1)", (rootOffsetMask & 2) != 0))
-				newRootOffsetMask |= 2;
-			else
-				newRootOffsetMask &= ~2;
-			EditorGUI.EndDisabledGroup();
-			if (newRootOffsetMask != rootOffsetMask)
-				SetRootOffsetMask(newRootOffsetMask);
+			structureShift = EditorGUILayout.Vector3IntField("Shift (X, Y, Z)", structureShift);
+			using (new EditorGUI.DisabledScope(structureShift == Vector3Int.zero))
+				if (GUILayout.Button("Shift Structure")) ShiftStructure();
 
 			var newAtlas = (MineAtlas)EditorGUILayout.ObjectField("atlas", atlas, typeof(MineAtlas), false);
 			if (newAtlas != atlas)
@@ -599,15 +698,16 @@ namespace VRC_MINE.Tools
 
 			EditorGUILayout.BeginHorizontal();
 			GUILayout.Label("appearance hash", GUILayout.Width(EditorGUIUtility.labelWidth));
-			appearanceXYZ = GUILayout.Toolbar(appearanceXYZ ? 1 : 0, new[] { "XZ", "XYZ" }) == 1;
+			appearanceXYZ = GUILayout.Toolbar(appearanceXYZ ? 1 : 0, new[] { "Y", "XYZ" }) == 1;
 			EditorGUILayout.EndHorizontal();
 
 			EditorGUILayout.BeginHorizontal();
 			GUILayout.Label("variant hash", GUILayout.Width(EditorGUIUtility.labelWidth));
-			variantXYZ = GUILayout.Toolbar(variantXYZ ? 1 : 0, new[] { "XZ", "XYZ" }) == 1;
+			variantMode = GUILayout.Toolbar(variantMode, new[] { "XZ", "XYZ", "Y", "Structure" });
 			EditorGUILayout.EndHorizontal();
 
 			useBlueVariant = EditorGUILayout.Toggle("use blue variant", useBlueVariant);
+			variantSalt = EditorGUILayout.Toggle("Alternate Variant Salt", variantSalt);
 			bool newProtected = EditorGUILayout.Toggle("protected", protectedPriority);
 			bool newMandatory = EditorGUILayout.Toggle("mandatory", mandatoryPriority);
 			if (newProtected && !protectedPriority) newMandatory = false;
@@ -690,10 +790,11 @@ namespace VRC_MINE.Tools
 			}
 
 			int zoneToDelete = -1;
+			int zoneToCopy = -1;
 			{
 				var layerZone = zones[layer];
 				float gridCellSize = editorRect.height / size.y;
-				for (byte i = 0; i < layerZone.Count; i++)
+				for (int i = 0; i < layerZone.Count; i++)
 				{
 					var zone = layerZone[i];
 					var zoneRect = new Rect(gridRect.min + new Vector2(zone.pos.x, size.y - zone.pos.y - zone.size.y) * gridCellSize, (Vector2)zone.size * gridCellSize);
@@ -712,23 +813,27 @@ namespace VRC_MINE.Tools
 						: (zone.settings & (1 << 4)) != 0 ? Color.white : color;
 					Handles.DrawSolidRectangleWithOutline(displayRect, Color.clear, zoneOutline);
 					if (Event.current.type == EventType.MouseDown && Event.current.button == 2 && zoneRect.Contains(Event.current.mousePosition))
-					{
-						selectedBlocks[0] = zone.red;
-						selectedBlocks[1] = zone.green;
-						selectedBlocks[2] = zone.blue;
-						appearanceProbability = zone.settings & 3;
-						appearanceXYZ = (zone.settings & (1 << 2)) != 0;
-						variantXYZ = (zone.settings & (1 << 3)) != 0;
-						protectedPriority = (zone.settings & (1 << 4)) != 0;
-						mandatoryPriority = (zone.settings & (1 << 5)) != 0;
-						useBlueVariant = (zone.settings & (1 << 6)) != 0;
-						Event.current.Use();
-						Repaint();
-					}
+						zoneToCopy = i;
 					if (Event.current.type == EventType.MouseDown && Event.current.button == 1 && zoneRect.Contains(Event.current.mousePosition))
 					{
 						zoneToDelete = i;
 					}
+				}
+				if (zoneToCopy >= 0)
+				{
+					var zone = layerZone[zoneToCopy];
+					selectedBlocks[0] = zone.red;
+					selectedBlocks[1] = zone.green;
+					selectedBlocks[2] = zone.blue;
+					appearanceProbability = zone.settings & 3;
+					appearanceXYZ = (zone.settings & (1 << 2)) != 0;
+					variantMode = VariantMode(zone.settings);
+					variantSalt = (zone.settings & (1 << 8)) != 0;
+					protectedPriority = (zone.settings & (1 << 4)) != 0;
+					mandatoryPriority = (zone.settings & (1 << 5)) != 0;
+					useBlueVariant = (zone.settings & (1 << 6)) != 0;
+					Event.current.Use();
+					Repaint();
 				}
 				if (zoneToDelete >= 0 && zoneToDelete < layerZone.Count)
 				{
@@ -980,8 +1085,8 @@ namespace VRC_MINE.Tools
 					float noise = Mathf.Clamp01(0.5f + (4f * DistributionNoise(px, pz, structureSeed)
 						+ 2f * DistributionNoise(px * 2f, pz * 2f, structureSeed)
 						+ DistributionNoise(px * 4f, pz * 4f, structureSeed)) / 14f);
-					float lower = settings.r / 255f;
-					float upper = settings.g / 255f;
+					float lower = (settings.r & 15) / 15f;
+					float upper = (settings.r >> 4) / 15f;
 					float chance = lower < upper
 						? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(lower, upper, noise))
 						: (noise >= lower ? 1f : 0f);
@@ -1050,6 +1155,39 @@ namespace VRC_MINE.Tools
 			if (preview == null || size.x <= 0 || size.y <= 0 || size.z <= 0)
 				return;
 
+			var input = Event.current;
+			if (input.type == EventType.ScrollWheel && previewRect.Contains(input.mousePosition))
+			{
+				float zoom = Mathf.Clamp(previewZoom * Mathf.Pow(1.1f, -input.delta.y), 0.25f, 8f);
+				Vector2 anchor = input.mousePosition - previewRect.center;
+				previewPan = anchor + (previewPan - anchor) * (zoom / previewZoom);
+				previewZoom = zoom;
+				input.Use();
+				Repaint();
+			}
+			if (input.type == EventType.MouseDown && input.button == 1 &&
+				GUIUtility.hotControl == 0 && previewRect.Contains(input.mousePosition))
+			{
+				previewPanStarted = true;
+				GUIUtility.hotControl = GUIUtility.GetControlID(FocusType.Passive);
+				input.Use();
+			}
+			if (previewPanStarted && input.button == 1)
+			{
+				if (input.type == EventType.MouseDrag)
+				{
+					previewPan += input.delta;
+					input.Use();
+					Repaint();
+				}
+				else if (input.type == EventType.MouseUp)
+				{
+					previewPanStarted = false;
+					GUIUtility.hotControl = 0;
+					input.Use();
+				}
+			}
+
 			float horizon = previewRect.height / (2f + previewRot.y * 2f);
 			EditorGUI.DrawRect(previewRect, new Color(0.08f, 0.08f, 0.08f, 1f));
 			EditorGUI.DrawRect(
@@ -1061,14 +1199,17 @@ namespace VRC_MINE.Tools
 
 			rot = previewRot;
 			CacheCubeRotation();
+			float sortAngle = targetComponent.RotationOnly
+				? Mathf.Repeat(rot.x - Mathf.PI * 0.5f, Mathf.PI * 2f)
+				: rot.x;
 
-			var xFor = rot.x > Mathf.PI
+			var xFor = sortAngle > Mathf.PI
 				? new Vector2Int(size.x - 1, -1)
 				: new Vector2Int(0, 1);
 			var yFor = rot.y > 0
 				? new Vector2Int(0, 1)
 				: new Vector2Int(size.y - 1, -1);
-			var zFor = Mathf.Abs(rot.x - Mathf.PI) < Mathf.PI / 2f
+			var zFor = Mathf.Abs(sortAngle - Mathf.PI) < Mathf.PI / 2f
 				? new Vector2Int(0, 1)
 				: new Vector2Int(size.z - 1, -1);
 
@@ -1204,17 +1345,19 @@ namespace VRC_MINE.Tools
 				return;
 
 			int maxSize = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
-			float scale = Mathf.Min(viewPort.width, viewPort.height) / maxSize * 0.5f;
+			float scale = Mathf.Min(viewPort.width, viewPort.height) / maxSize * 0.5f * previewZoom;
 
 			Vector3 structureCenter = (Vector3)(size - Vector3Int.one) * 0.5f;
 			Vector3 localPosition = (Vector3)position - structureCenter;
+			if (targetComponent.RotationOnly)
+				localPosition = new Vector3(-localPosition.z, localPosition.y, localPosition.x);
 
 			Vector3 offset =
 				cubeAxisX * localPosition.x +
 				cubeAxisY * localPosition.y +
 				cubeAxisZ * localPosition.z;
 
-			Vector2 center = viewPort.center;
+			Vector2 center = viewPort.center + previewPan;
 
 			for (int i = 0; i < p.Length; i++)
 			{
@@ -1237,17 +1380,19 @@ namespace VRC_MINE.Tools
 		private Vector2 GetPreviewPosition(Rect viewPort, Vector3Int position)
 		{
 			int maxSize = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
-			float scale = Mathf.Min(viewPort.width, viewPort.height) / maxSize * 0.5f;
+			float scale = Mathf.Min(viewPort.width, viewPort.height) / maxSize * 0.5f * previewZoom;
 			Vector3 structureCenter = (Vector3)(size - Vector3Int.one) * 0.5f;
 			Vector3 localPosition = (Vector3)position - structureCenter;
+			if (targetComponent.RotationOnly)
+				localPosition = new Vector3(-localPosition.z, localPosition.y, localPosition.x);
 			Vector3 offset =
 				cubeAxisX * localPosition.x +
 				cubeAxisY * localPosition.y +
 				cubeAxisZ * localPosition.z;
 
 			return new Vector2(
-				viewPort.center.x + offset.x * scale,
-				viewPort.center.y - offset.y * scale);
+				viewPort.center.x + previewPan.x + offset.x * scale,
+				viewPort.center.y + previewPan.y - offset.y * scale);
 		}
 
 		private void DrawCubeInRect(Rect viewPort, BlockTexture blockTex, Rect rect)
@@ -1440,13 +1585,13 @@ namespace VRC_MINE.Tools
 
 	public class MineStructureBlockCreator : EditorWindow
 	{
-		private static System.Action<(byte id, BlockTexture blockTex)> onSelect;
+		private static System.Action<BlockTexture> onSelect;
 		private MineAtlas atlas;
 
 		private string hoveredName = "";
 		private GUIStyle hoverTooltipStyle;
 
-		public static void Open(System.Action<(byte id, BlockTexture blockTex)> callback)
+		public static void Open(System.Action<BlockTexture> callback)
 		{
 			onSelect = callback;
 
@@ -1500,7 +1645,7 @@ namespace VRC_MINE.Tools
 
 				if (GUI.Button(r, ""))
 				{
-					onSelect?.Invoke((i, block));
+					onSelect?.Invoke(block);
 					Close();
 				}
 

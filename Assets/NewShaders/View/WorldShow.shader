@@ -2,6 +2,7 @@ Shader "VRC_MINE/WorldShow"
 {
     Properties
     {
+        _AirLimit ("First Non-Air Block ID", Int) = 1
         _MainTex ("Texture", 3D) = "white" {}
         _InitChunks ("InitChunks", 2D) = "white" {}
         _Optimizer ("Optimizer", 2D) = "white" {}
@@ -179,7 +180,7 @@ Shader "VRC_MINE/WorldShow"
             fixed4 SampleSurface(uint id, int3 voxel, float2 uv, uint atlasFace, float mipLevel)
             {
                 uint2 tile = uint2(id & 15u, id >> 4);
-                if (id > 9u)
+                if (id > 9u && (id < _AirLimit + 12u || id >= _AirLimit + 19u))
                 {
                     fixed4 flip = _AtlasFlipMap.Load(int4(tile, atlasFace, 0));
                     int bits = Hash3(voxel.x, voxel.y, voxel.z, round(flip.w * 255));
@@ -238,24 +239,24 @@ Shader "VRC_MINE/WorldShow"
                 int3 outsideVoxel = face ? pos - offset : pos;
                 int3 insideVoxel = face ? pos : pos - offset;
                 uint outsideBlock = block(outsideVoxel);
-                if (outsideBlock > 8u) discard;
+                if (outsideBlock >= _AirLimit + 19u) discard;
                 float2 uv = frac(faceUV);
                 uint atlasFace = axis == 0u ? (face ? 0u : 1u) : axis == 1u ? (face ? 2u : 3u) : (face ? 4u : 5u);
                 float footprint = max(length(faceDx), length(faceDy)) * 32.0;
                 float mipLevel = clamp(log2(max(footprint, 1.0)), 0.0, 5.0);
                 uint insideBlock = 0u;
                 fixed4 c = 0;
-                if (outsideBlock == 1u)
+                if (outsideBlock == _AirLimit)
                 {
                     insideBlock = block(insideVoxel);
-                    if (insideBlock == 1u) discard;
+                    if (insideBlock == _AirLimit) discard;
                 }
-                if (outsideBlock != 0u)
+                if (outsideBlock >= _AirLimit)
                     c = SampleSurface(outsideBlock, outsideVoxel, uv, atlasFace ^ 1u, mipLevel);
                 if (c.a < 0.25)
                 {
-                    if (outsideBlock != 1u) insideBlock = block(insideVoxel);
-                    if (insideBlock == 0u) discard;
+                    if (outsideBlock != _AirLimit) insideBlock = block(insideVoxel);
+                    if (insideBlock < _AirLimit) discard;
                     c = SampleSurface(insideBlock, insideVoxel, uv, atlasFace, mipLevel);
                     clip(c.a - 0.25);
                 }
@@ -263,8 +264,8 @@ Shader "VRC_MINE/WorldShow"
                 int3 os2 = (uv.x>0.5?1:-1)*(offset.x?int3(0,0,1):offset.y?int3(1,0,0):int3(1,0,0));
                 if(face)
                 pos-=offset;
-                bool d1=block(pos + os1)>13;
-                bool d2=block(pos + os2)>13;
+                bool d1=block(pos + os1)>=_AirLimit + 19u;
+                bool d2=block(pos + os2)>=_AirLimit + 19u;
                 float ao = 0;
                 fixed2 duv=abs(uv*2-1);
                 duv*=duv;
@@ -274,7 +275,7 @@ Shader "VRC_MINE/WorldShow"
                         ao = duv.y+duv.x;
                     else
                     {
-                        d2 = block(pos + os1 + os2)>13;
+                        d2 = block(pos + os1 + os2)>=_AirLimit + 19u;
                         if(d2)
                             ao = duv.y;
                         else
@@ -283,7 +284,7 @@ Shader "VRC_MINE/WorldShow"
                 }
                 else if(d2)
                 {
-                    d1 = block(pos + os1 + os2)>13;
+                    d1 = block(pos + os1 + os2)>=_AirLimit + 19u;
                     if(d1)
                         ao = duv.x;
                     else

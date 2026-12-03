@@ -1,0 +1,110 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd95e4c6ed6297d488e4462d67eab3d7, type: 3}
+  m_Name: MineStructure
+  m_EditorClassIdentifier: 
+  size: {x: 5, y: 8, z: 3}
+  root: {x: 2, y: 0, z: 1}
+  variableHeight: 0
+  noiseMin: 0
+  noiseMax: 1
+  noiseScale: 0
+  allowMirroring: 1
+  allowShallowWater: 0
+  allowDeepWater: 0
+  plantRootTwoBlocksDeep: 0
+  extentPositiveX: 2
+  extentNegativeX: 2
+  extentPositiveZ: 1
+  extentNegativeZ: 1
+  noiseIndex: 0
+  positions:
+  - {x: 0, y: 7}
+  - {x: 0, y: 6}
+  - {x: 0, y: 5}
+  - {x: 0, y: 4}
+  - {x: 0, y: 3}
+  - {x: 0, y: 2}
+  - {x: 0, y: 1}
+  - {x: 0, y: 7}
+  - {x: 0, y: 6}
+  - {x: 0, y: 5}
+  - {x: 0, y: 4}
+  - {x: 0, y: 3}
+  - {x: 0, y: 2}
+  - {x: 0, y: 1}
+  sizes:
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  - {x: 5, y: 1}
+  red:
+  - {fileID: 11400000, guid: 47c8f668fda212e42ae39c3e7c7c4ca4, type: 2}
+  - {fileID: 11400000, guid: cf5c41159adc6ef49a4aa98bf50fbc94, type: 2}
+  - {fileID: 11400000, guid: 008585d56500eb743b2d826ebc301879, type: 2}
+  - {fileID: 11400000, guid: 0f84861ecc735fa4f8d0c94af17a831b, type: 2}
+  - {fileID: 11400000, guid: 77bc0d7f14936ea4d8bd22f2bfdf2576, type: 2}
+  - {fileID: 11400000, guid: 0b58bf21fc77614488ae1d4bddc34f2e, type: 2}
+  - {fileID: 11400000, guid: 420f46a1c8ee72b4d99dd3761c1ede40, type: 2}
+  - {fileID: 11400000, guid: 47c8f668fda212e42ae39c3e7c7c4ca4, type: 2}
+  - {fileID: 11400000, guid: cf5c41159adc6ef49a4aa98bf50fbc94, type: 2}
+  - {fileID: 11400000, guid: 008585d56500eb743b2d826ebc301879, type: 2}
+  - {fileID: 11400000, guid: 0f84861ecc735fa4f8d0c94af17a831b, type: 2}
+  - {fileID: 11400000, guid: 77bc0d7f14936ea4d8bd22f2bfdf2576, type: 2}
+  - {fileID: 11400000, guid: 0b58bf21fc77614488ae1d4bddc34f2e, type: 2}
+  - {fileID: 11400000, guid: 420f46a1c8ee72b4d99dd3761c1ede40, type: 2}
+  green:
+  - {fileID: 11400000, guid: 47c8f668fda212e42ae39c3e7c7c4ca4, type: 2}
+  - {fileID: 11400000, guid: cf5c41159adc6ef49a4aa98bf50fbc94, type: 2}
+  - {fileID: 11400000, guid: 008585d56500eb743b2d826ebc301879, type: 2}
+  - {fileID: 11400000, guid: 0f84861ecc735fa4f8d0c94af17a831b, type: 2}
+  - {fileID: 11400000, guid: 77bc0d7f14936ea4d8bd22f2bfdf2576, type: 2}
+  - {fileID: 11400000, guid: 0b58bf21fc77614488ae1d4bddc34f2e, type: 2}
+  - {fileID: 11400000, guid: 420f46a1c8ee72b4d99dd3761c1ede40, type: 2}
+  - {fileID: 11400000, guid: 47c8f668fda212e42ae39c3e7c7c4ca4, type: 2}
+  - {fileID: 11400000, guid: cf5c41159adc6ef49a4aa98bf50fbc94, type: 2}
+  - {fileID: 11400000, guid: 008585d56500eb743b2d826ebc301879, type: 2}
+  - {fileID: 11400000, guid: 0f84861ecc735fa4f8d0c94af17a831b, type: 2}
+  - {fileID: 11400000, guid: 77bc0d7f14936ea4d8bd22f2bfdf2576, type: 2}
+  - {fileID: 11400000, guid: 0b58bf21fc77614488ae1d4bddc34f2e, type: 2}
+  - {fileID: 11400000, guid: 420f46a1c8ee72b4d99dd3761c1ede40, type: 2}
+  blue:
+  - {fileID: 11400000, guid: 47c8f668fda212e42ae39c3e7c7c4ca4, type: 2}
+  - {fileID: 11400000, guid: cf5c41159adc6ef49a4aa98bf50fbc94, type: 2}
+  - {fileID: 11400000, guid: 008585d56500eb743b2d826ebc301879, type: 2}
+  - {fileID: 11400000, guid: 0f84861ecc735fa4f8d0c94af17a831b, type: 2}
+  - {fileID: 11400000, guid: 77bc0d7f14936ea4d8bd22f2bfdf2576, type: 2}
+  - {fileID: 11400000, guid: 0b58bf21fc77614488ae1d4bddc34f2e, type: 2}
+  - {fileID: 11400000, guid: 420f46a1c8ee72b4d99dd3761c1ede40, type: 2}
+  - {fileID: 11400000, guid: 47c8f668fda212e42ae39c3e7c7c4ca4, type: 2}
+  - {fileID: 11400000, guid: cf5c41159adc6ef49a4aa98bf50fbc94, type: 2}
+  - {fileID: 11400000, guid: 008585d56500eb743b2d826ebc301879, type: 2}
+  - {fileID: 11400000, guid: 0f84861ecc735fa4f8d0c94af17a831b, type: 2}
+  - {fileID: 11400000, guid: 77bc0d7f14936ea4d8bd22f2bfdf2576, type: 2}
+  - {fileID: 11400000, guid: 0b58bf21fc77614488ae1d4bddc34f2e, type: 2}
+  - {fileID: 11400000, guid: 420f46a1c8ee72b4d99dd3761c1ede40, type: 2}
+  settings: 4300000043000000430000004300000043000000430000004300000043000000430000004300000043000000430000004300000043000000
+  layers:
+  - {x: 0, y: 7}
+  - {x: 7, y: 14}
+  - {x: 14, y: 14}
+  blockPalette: []

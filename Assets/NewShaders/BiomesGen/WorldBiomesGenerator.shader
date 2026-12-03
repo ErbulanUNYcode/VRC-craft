@@ -11,6 +11,7 @@ Shader "VRC_MINE/WorldBiomesGenerator"
         _SetClimateZones ("Set Climate Zones", Int) = 0
         _SetBiomes ("Set Biomes", Int) = 0
         _SetMiniBiomes ("Set Mini Biomes", Int) = 0
+        [Toggle] _SetSakura ("Set Sakura Forest", Int) = 0
         _InitRivers ("Init Rivers", Int) = 0
         _CheckSpawn ("Check Spawn", Int) = 0
         _OffsetX ("Offset X", Int) = 0
@@ -47,6 +48,7 @@ Shader "VRC_MINE/WorldBiomesGenerator"
             bool _SetClimateZones;
             bool _SetBiomes;
             bool _SetMiniBiomes;
+            bool _SetSakura;
             bool _InitRivers;
             bool _CheckSpawn;
             //int _ClimateProbabilities[4];
@@ -287,8 +289,8 @@ Shader "VRC_MINE/WorldBiomesGenerator"
                     int p1 = _BiomeProbabilities[i+1];
                     int p2 = _BiomeProbabilities[i+2];
                     int p3 = _BiomeProbabilities[i+3];
-                    // Сакура — только мини-биом; пустошь — только обычный биом.
-                    if((!isMiniBiome || isIsland) && i==8) p3 = 0;
+                    // Sakura is placed by its own pass.
+                    if(i==8) p3 = 0;
                     if(isIsland && i==12) p2 = 0;
                     if((isMiniBiome || isIsland) && i==12) p3 = 0;
                     uint r=biome;
@@ -319,6 +321,16 @@ Shader "VRC_MINE/WorldBiomesGenerator"
                     result &= 63u;
 
                 uint baseBiome = result & 31;
+                if (_SetSakura && !isIsland && baseBiome >= 9u && baseBiome <= 11u)
+                {
+                    uint temperateWeight = _BiomeProbabilities[8] + _BiomeProbabilities[9] +
+                        _BiomeProbabilities[10] + _BiomeProbabilities[11];
+                    if (temperateWeight > 0u && h % temperateWeight < (uint)_BiomeProbabilities[11])
+                    {
+                        baseBiome = 12u;
+                        result = (result & ~31u) | baseBiome;
+                    }
+                }
                 if(_InitRivers && baseBiome > 1 && result < 64)
                     result += ((h&1)<<6) + 64;
 

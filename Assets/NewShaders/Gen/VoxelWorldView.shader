@@ -10,6 +10,7 @@ Shader "VRC_MINE/Debug/VoxelWorldLayer"
     }
     SubShader
     {
+        Cull Off
         Tags { "RenderType"="Opaque" "Queue"="Overlay" }
 
         Pass

@@ -2,6 +2,7 @@ Shader "VRC_MINE/WorldShadow"
 {
     Properties
     {
+        _AirLimit ("First Non-Air Block ID", Int) = 1
         _MainTex ("Texture", 3D) = "white" {}
         _Optimizer ("Optimizer", 2D) = "white" {}
         _Atlas ("Block Atlas", 2DArray) = "" {}
@@ -25,6 +26,7 @@ Shader "VRC_MINE/WorldShadow"
             #pragma target 4.5
             #include "UnityCG.cginc"
 
+            #include "../Optimization/SurfaceVisibility.cginc"
             Texture3D<uint> _MainTex;
             UNITY_DECLARE_TEX2DARRAY(_Atlas);
             Texture2D<uint4> _Optimizer;
@@ -154,11 +156,15 @@ Shader "VRC_MINE/WorldShadow"
                 else pos.z = (int)round(p.z);
                 uint b1 = block(pos);
                 uint b2 = block(pos-offset);
-                if ((b1 > 8u && b2 > 8u) || (b1 == 0u && b2 == 0u) || (b1 == 1u && b2 == 1u)) discard;
-                uint id = b1 != 0u ? b1 : b2;
-                if (id > 8u) return i.depth;
+                uint solidStart = _AirLimit + 19u;
+                bool firstVisible = b1 >= _AirLimit;
+                if ((b1 >= solidStart && b2 >= solidStart) ||
+                    (!firstVisible && b2 < _AirLimit) ||
+                    (b1 == _AirLimit && b2 == _AirLimit)) discard;
+                uint id = firstVisible ? b1 : b2;
+                if (id >= solidStart) return i.depth;
                 float2 faceUV = axis == 0u ? p.zy : axis == 1u ? p.xz : p.xy;
-                uint face = axis == 0u ? (b1 != 0u ? 0u : 1u) : axis == 1u ? (b1 != 0u ? 2u : 3u) : (b1 != 0u ? 4u : 5u);
+                uint face = axis * 2u + (firstVisible ? 0u : 1u);
                 float2 atlasUV = (float2(id & 15u, id >> 4) + frac(faceUV)) / 16.0;
                 float footprint = max(length(ddx(faceUV)), length(ddy(faceUV))) * 32.0;
                 float mip = clamp(log2(max(footprint, 1.0)), 0.0, 5.0);
