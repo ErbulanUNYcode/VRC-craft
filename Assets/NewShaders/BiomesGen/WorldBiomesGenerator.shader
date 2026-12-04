@@ -8,12 +8,12 @@ Shader "VRC_MINE/WorldBiomesGenerator"
         _ClimateScale ("Climate Scale", Float) = 4
         _Size ("Size", Int) = 0
         _AddIslands ("Island Chance (out of 64)", Range(0, 64)) = 0
-        _SetClimateZones ("Set Climate Zones", Int) = 0
-        _SetBiomes ("Set Biomes", Int) = 0
-        _SetMiniBiomes ("Set Mini Biomes", Int) = 0
+        [Toggle] _SetClimateZones ("Set Climate Zones", Int) = 0
+        [Toggle] _SetBiomes ("Set Biomes", Int) = 0
+        [Toggle] _SetMiniBiomes ("Set Mini Biomes", Int) = 0
         [Toggle] _SetSakura ("Set Sakura Forest", Int) = 0
-        _InitRivers ("Init Rivers", Int) = 0
-        _CheckSpawn ("Check Spawn", Int) = 0
+        [Toggle] _InitRivers ("Init Rivers", Int) = 0
+        [Toggle] _CheckSpawn ("Check Spawn", Int) = 0
         _OffsetX ("Offset X", Int) = 0
         _OffsetY ("Offset Y", Int) = 0
     }
@@ -58,7 +58,7 @@ Shader "VRC_MINE/WorldBiomesGenerator"
             {
                 40,15,30,15,
                 30,20,10,40,
-                35,30,10,2,
+                35,30,10,1,
                 30,25,30,10,10
             };
             //int _Weights[22];

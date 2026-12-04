@@ -62,7 +62,7 @@ namespace VRC_MINE.Tools
 	public class MineStructureAtlasEditor : Editor
 	{
 		private Texture2D preview;
-		private (MineStructure structure, Vector2Int position, Vector2Int rotatedPosition, bool rotationOnly, bool extraRotation)[] previewEntries;
+		private (MineStructure structure, Vector2Int position, Vector2Int rotatedPosition, bool rotationOnly, bool extraRotation, int dirtyCount)[] previewEntries;
 		private Texture2D checkerTexture;
 		private int lastBiomeCount = -1;
 		private int lastProbabilityStructureCount = -1;
@@ -73,6 +73,16 @@ namespace VRC_MINE.Tools
 		private string hoveredStructureName;
 		private GUIStyle structureHoverTooltipStyle;
 		private const int snapDistance = 2;
+		private readonly Dictionary<int, CachedStructurePreview> structurePreviewCache =
+			new Dictionary<int, CachedStructurePreview>();
+
+		private sealed class CachedStructurePreview
+		{
+			public int dirtyCount;
+			public Vector3Int size;
+			public Color32[] pixels;
+			public Color32[] rotatedPixels;
+		}
 
 		private void SyncBiomeProbabilities(
 			SerializedProperty biomeNamesProperty,
@@ -583,7 +593,7 @@ namespace VRC_MINE.Tools
 				preview.height != biome.AtlasSize.y;
 			if (previewEntries == null || previewEntries.Length != count)
 			{
-				previewEntries = new (MineStructure, Vector2Int, Vector2Int, bool, bool)[count];
+				previewEntries = new (MineStructure, Vector2Int, Vector2Int, bool, bool, int)[count];
 				changed = true;
 			}
 
@@ -591,7 +601,8 @@ namespace VRC_MINE.Tools
 			{
 				var structure = biome.Structures[i];
 				var entry = (structure, biome.StructurePositions[i], biome.RotatedStructurePositions[i],
-					structure != null && structure.RotationOnly, structure != null && structure.AllowRotation);
+					structure != null && structure.RotationOnly, structure != null && structure.AllowRotation,
+					structure != null ? EditorUtility.GetDirtyCount(structure) : 0);
 				if (previewEntries[i].Equals(entry)) continue;
 				previewEntries[i] = entry;
 				changed = true;
@@ -617,8 +628,53 @@ namespace VRC_MINE.Tools
 			for (int i = 0; i < structures.Length; i++)
 			{
 				if (structures[i] == null) continue;
-				bool rotationOnly = structures[i].RotationOnly;
-				var structure = new SerializedObject(structures[i]);
+				var structureAsset = structures[i];
+				int instanceId = structureAsset.GetInstanceID();
+				int dirtyCount = EditorUtility.GetDirtyCount(structureAsset);
+				if (!structurePreviewCache.TryGetValue(instanceId, out var cached) ||
+					cached.dirtyCount != dirtyCount || blockIds != null)
+				{
+					if (!BuildStructurePreviewCache(structureAsset, blockIds, out cached))
+						return false;
+					cached.dirtyCount = dirtyCount;
+					structurePreviewCache[instanceId] = cached;
+				}
+
+				var size = cached.size;
+				var sourcePixels = cached.pixels;
+				int width = size.x * size.z;
+				for (int y = 0; y < size.y; y++)
+					for (int x = 0; x < width; x++)
+					{
+						int atlasX = placements[i].x + x;
+						int atlasY = placements[i].y + y;
+						if (atlasX >= 0 && atlasX < biome.AtlasSize.x && atlasY >= 0 && atlasY < biome.AtlasSize.y)
+							pixels[atlasX + atlasY * biome.AtlasSize.x] = sourcePixels[x + y * width];
+					}
+
+				if (structureAsset.AllowRotation)
+				{
+					var rotated = biome.RotatedStructurePositions[i];
+					for (int y = 0; y < size.y; y++)
+						for (int x = 0; x < width; x++)
+						{
+							int atlasX = rotated.x + x;
+							int atlasY = rotated.y + y;
+							if (atlasX >= 0 && atlasX < biome.AtlasSize.x && atlasY >= 0 && atlasY < biome.AtlasSize.y)
+								pixels[atlasX + atlasY * biome.AtlasSize.x] = cached.rotatedPixels[x + y * width];
+						}
+				}
+			}
+			preview.SetPixels32(pixels);
+			preview.Apply(false, false);
+			return true;
+		}
+
+		private bool BuildStructurePreviewCache(MineStructure structureAsset, Dictionary<BlockTexture, byte> blockIds, out CachedStructurePreview cached)
+		{
+			cached = null;
+				bool rotationOnly = structureAsset.RotationOnly;
+				var structure = new SerializedObject(structureAsset);
 				var size = structure.FindProperty("size").vector3IntValue;
 				var positions = structure.FindProperty("positions");
 				var sizes = structure.FindProperty("sizes");
@@ -627,6 +683,9 @@ namespace VRC_MINE.Tools
 				var blue = structure.FindProperty("blue");
 				var settings = structure.FindProperty("settings");
 				var layers = structure.FindProperty("layers");
+				int width = size.x * size.z;
+				var localPixels = new Color32[width * size.y];
+			var rotatedPixels = new Color32[width * size.y];
 				for (int layer = 0; layer < layers.arraySize; layer++)
 				{
 					var range = layers.GetArrayElementAtIndex(layer).vector2IntValue;
@@ -638,38 +697,35 @@ namespace VRC_MINE.Tools
 							!TryGetBlockId(green, zone, blockIds, out byte g) ||
 							!TryGetBlockId(blue, zone, blockIds, out byte b))
 						{
-							Debug.LogError($"В зоне {zone} есть блок, которого нет в атласе.", structures[i]);
+							Debug.LogError($"В зоне {zone} есть блок, которого нет в атласе.", structureAsset);
 							return false;
 						}
 						int flags = settings.GetArrayElementAtIndex(zone).intValue;
 						byte alpha = (byte)((flags & 0xBF) | ((flags >> 2) & 0x40));
 						if ((flags & 0x40) == 0) b = 255;
 						var pixel = new Color32(r, g, b, alpha);
-						var rotatedPixel = new Color32(RotateBlock(r), RotateBlock(g), RotateBlock(b), alpha);
 						for (int y = 0; y < zoneSize.y; y++)
 							for (int x = 0; x < zoneSize.x; x++)
 							{
-								int atlasX = placements[i].x + (rotationOnly
+								int localX = rotationOnly
 									? (position.x + x) * size.z + size.z - 1 - layer
-									: position.x + layer * size.x + x);
-								int atlasY = placements[i].y + position.y + y;
-								if (atlasX >= 0 && atlasX < biome.AtlasSize.x && atlasY >= 0 && atlasY < biome.AtlasSize.y)
-									pixels[atlasX + atlasY * biome.AtlasSize.x] = pixel;
-								if (structures[i].AllowRotation)
-								{
-									var rotated = biome.RotatedStructurePositions[i];
-									int rotatedX = rotated.x + (position.x + x) * size.z + size.z - 1 - layer;
-									int rotatedY = rotated.y + position.y + y;
-									if (rotatedX >= 0 && rotatedX < biome.AtlasSize.x && rotatedY >= 0 && rotatedY < biome.AtlasSize.y)
-										pixels[rotatedX + rotatedY * biome.AtlasSize.x] = rotatedPixel;
-								}
+									: position.x + layer * size.x + x;
+								int localY = position.y + y;
+								if (localX >= 0 && localX < width && localY >= 0 && localY < size.y)
+									localPixels[localX + localY * width] = pixel;
+								int rotatedX = (position.x + x) * size.z + size.z - 1 - layer;
+								if (rotatedX >= 0 && rotatedX < width && localY >= 0 && localY < size.y)
+									rotatedPixels[rotatedX + localY * width] = new Color32(RotateBlock(r), RotateBlock(g), RotateBlock(b), alpha);
 							}
 					}
 				}
-			}
-			preview.SetPixels32(pixels);
-			preview.Apply(false, false);
+			cached = new CachedStructurePreview { size = size, pixels = localPixels, rotatedPixels = rotatedPixels };
 			return true;
+		}
+
+		private static Color32 RotatePreviewPixel(Color32 pixel)
+		{
+			return new Color32(RotateBlock(pixel.r), RotateBlock(pixel.g), RotateBlock(pixel.b), pixel.a);
 		}
 
 		private static bool TryGetBlockId(SerializedProperty channel, int zone, Dictionary<BlockTexture, byte> blockIds, out byte id)
