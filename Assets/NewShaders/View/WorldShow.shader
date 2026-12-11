@@ -8,7 +8,7 @@ Shader "VRC_MINE/WorldShow"
         _Optimizer ("Optimizer", 2D) = "white" {}
         _Atlas ("Atlas", 2DArray) = "" {}
         _AtlasFlipMap ("AtlasFlipMap", 2DArray) = "" {}
-        _BiomeLeafColor ("Foliage tint", Color) = (0.45,0.7,0.3,1)
+        _BiomeColor ("Biome Color", 2D) = "white" {}
         _FogColor ("FogColor", Color) = (1,1,1,1)
         _WorldBrightness ("World Brightness", Range(1, 1.5)) = 1.08
         _UpLightColor ("UpLightColor", Color) = (1,1,1,1)
@@ -43,7 +43,7 @@ Shader "VRC_MINE/WorldShow"
             Texture2D<uint4> _Optimizer;
             UNITY_DECLARE_TEX2DARRAY(_Atlas);
             Texture2DArray<float4> _AtlasFlipMap;
-            float4 _BiomeLeafColor;
+            sampler2D _BiomeColor;
             fixed4 _FogColor;
             float _WorldBrightness;
             fixed4 _UpLightColor;
@@ -163,6 +163,50 @@ Shader "VRC_MINE/WorldShow"
                 return _MainTex.Load(int4(pos.x & 511, 511 - (pos.z & 511), pos.y, 0));
             }
 
+            bool isVine(uint id)
+            {
+                return (id >= 245u && id <= 248u) ||
+                       (id > _AirLimit && id < _AirLimit + 5u);
+            }
+
+            uint normalizeVine(uint id)
+            {
+                if (id >= 245u && id <= 248u)
+                    return _AirLimit + 1u + (id - 245u);
+                return id;
+            }
+
+            // The visualizer sees the outside voxel first and the inside voxel second.
+            // Own side is foliage; opposite side is air for the first voxel and foliage
+            // for the second voxel. All other vine directions are air.
+            uint convertVine(uint id, uint side, bool first)
+            {
+                if (!isVine(id)) return id;
+
+                uint normalized = normalizeVine(id);
+                uint own = side == 0u ? _AirLimit + 2u :
+                           side == 1u ? _AirLimit + 1u :
+                           side == 4u ? _AirLimit + 4u : _AirLimit + 3u;
+                uint opposite = side == 0u ? _AirLimit + 1u :
+                                side == 1u ? _AirLimit + 2u :
+                                side == 4u ? _AirLimit + 3u : _AirLimit + 4u;
+
+                if (normalized == own)
+                    return first ? id : (((side & 1u) != 0u) ? 0u : id);
+                if (normalized == opposite)
+                    return first ? 0u : id;
+                return 0u;
+            }
+
+            float3 BiomeTint(float3 worldPos)
+            {
+                // Same layout as block(): x & 511, 511 - (z & 511), 512 x 512 texture.
+                // Continuous coordinates, so the sampler's bilinear filter blends
+                // between neighbouring blocks instead of snapping per voxel.
+                float2 uv = float2(worldPos.x + 0.5, 511.5 - worldPos.z) / 512.0;
+                return tex2Dlod(_BiomeColor, float4(uv, 0, 0)).rgb;
+            }
+
             int Hash3(int x, int y, int z, int v)
             {
                 int h = x * 73856093
@@ -175,6 +219,21 @@ Shader "VRC_MINE/WorldShow"
                 h ^= (h >> 16);
 
                 return h & 7;
+            }
+
+            bool DebugGrid(float3 p, int3 offset)
+            {
+                if (offset.x && (abs(frac(p.y) - 0.5) > 0.494 || abs(frac(p.z) - 0.5) > 0.494)) return true;
+                if (offset.y && (abs(frac(p.x) - 0.5) > 0.494 || abs(frac(p.z) - 0.5) > 0.494)) return true;
+                if (offset.z && (abs(frac(p.x) - 0.5) > 0.494 || abs(frac(p.y) - 0.5) > 0.494)) return true;
+                return false;
+            }
+
+            fixed4 DebugGridColor(int3 offset)
+            {
+                if (offset.x) return fixed4(1, 0, 0, 1);
+                if (offset.y) return fixed4(0, 1, 0, 1);
+                return fixed4(0, 0, 1, 1);
             }
 
             fixed4 SampleSurface(uint id, int3 voxel, float2 uv, uint atlasFace, float mipLevel)
@@ -223,15 +282,11 @@ Shader "VRC_MINE/WorldShow"
 
             float4 frag(v2f i) : SV_Target
             {
-                float3 shadowPlane = cross(ddx(i.shadow), ddy(i.shadow));
                 uint data = (uint)round(i.faceData * 8.0);
                 uint axis = data & 3u;
                 bool face = (data & 4u) != 0u;
                 int3 offset = axis == 0u ? int3(1,0,0) : axis == 1u ? int3(0,1,0) : int3(0,0,1);
                 float3 p = i.inter;
-                float2 faceUV = offset.x ? p.zy : offset.y ? p.xz : p.xy;
-                float2 faceDx = ddx(faceUV);
-                float2 faceDy = ddy(faceUV);
                 int3 pos = (int3)floor(p);
                 if (axis == 0u) pos.x = (int)round(p.x);
                 else if (axis == 1u) pos.y = (int)round(p.y);
@@ -239,27 +294,52 @@ Shader "VRC_MINE/WorldShow"
                 int3 outsideVoxel = face ? pos - offset : pos;
                 int3 insideVoxel = face ? pos : pos - offset;
                 uint outsideBlock = block(outsideVoxel);
-                if (outsideBlock >= _AirLimit + 19u) discard;
+                // faceData's face bit is opposite to the optimizer's side order.
+                uint side = axis * 2u + (face ? 1u : 0u);
+                outsideBlock = convertVine(outsideBlock, side, true);
+                if (outsideBlock >= _AirLimit + 19u)
+                {
+                    // Debug grid, kept for quick diagnostics:
+                    // if (DebugGrid(p, offset)) return DebugGridColor(offset);
+                    discard;
+                }
+                float2 faceUV = offset.x ? p.zy : offset.y ? p.xz : p.xy;
+                float2 faceDx = ddx(faceUV);
+                float2 faceDy = ddy(faceUV);
                 float2 uv = frac(faceUV);
                 uint atlasFace = axis == 0u ? (face ? 0u : 1u) : axis == 1u ? (face ? 2u : 3u) : (face ? 4u : 5u);
                 float footprint = max(length(faceDx), length(faceDy)) * 32.0;
                 float mipLevel = clamp(log2(max(footprint, 1.0)), 0.0, 5.0);
                 uint insideBlock = 0u;
                 fixed4 c = 0;
-                if (outsideBlock == _AirLimit)
+                if (outsideBlock <= _AirLimit)
                 {
                     insideBlock = block(insideVoxel);
-                    if (insideBlock == _AirLimit) discard;
+                    insideBlock = convertVine(insideBlock, side, false);
+                    if (outsideBlock == _AirLimit && insideBlock == _AirLimit)
+                    {
+                        discard;
+                    }
                 }
                 if (outsideBlock >= _AirLimit)
                     c = SampleSurface(outsideBlock, outsideVoxel, uv, atlasFace ^ 1u, mipLevel);
                 if (c.a < 0.25)
                 {
-                    if (outsideBlock != _AirLimit) insideBlock = block(insideVoxel);
-                    if (insideBlock < _AirLimit) discard;
+                    if (outsideBlock != _AirLimit)
+                    {
+                        insideBlock = block(insideVoxel);
+                        insideBlock = convertVine(insideBlock, side, false);
+                    }
+                    if (insideBlock < _AirLimit)
+                    {
+                        // Debug grid, kept for quick diagnostics:
+                        // if (DebugGrid(p, offset)) return DebugGridColor(offset);
+                        discard;
+                    }
                     c = SampleSurface(insideBlock, insideVoxel, uv, atlasFace, mipLevel);
                     clip(c.a - 0.25);
                 }
+                float3 shadowPlane = cross(ddx(i.shadow), ddy(i.shadow));
                 int3 os1 = (uv.y>0.5?1:-1)*(offset.x?int3(0,1,0):offset.y?int3(0,0,1):int3(0,1,0));
                 int3 os2 = (uv.x>0.5?1:-1)*(offset.x?int3(0,0,1):offset.y?int3(1,0,0):int3(1,0,0));
                 if(face)
@@ -291,7 +371,7 @@ Shader "VRC_MINE/WorldShow"
                         ao = (1-duv.y)*duv.x;
                 }
 
-                if (abs(c.a - 0.5) < 0.01) c.rgb = saturate(_BiomeLeafColor.rgb * c.g + float3(c.r, 0, c.b));
+                if (abs(c.a - 0.5) < 0.01) c.rgb = saturate(BiomeTint(i.inter) * c.g + float3(c.r, 0, c.b));
                 c *= i.light;
                 float shadow;
                 if(i.light.a==0) shadow = 0.1;
