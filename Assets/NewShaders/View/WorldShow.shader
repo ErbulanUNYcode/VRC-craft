@@ -20,6 +20,8 @@ Shader "VRC_MINE/WorldShow"
         _ShadowMap ("ShadowMap", 2D) = "white" {}
         _ShadowMap1 ("ShadowMap", 2D) = "white" {}
         _Special ("Special", Float) = 0
+        // Not used here; declared so the material keeps the baked AO texture when the shader is swapped.
+        _AOTex ("Baked AO (VoxelAO)", 3D) = "black" {}
     }
 
     SubShader

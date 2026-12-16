@@ -62,6 +62,17 @@ namespace VRC_MINE.World
 		[SerializeField] private CustomRenderTextureUpdateZone[] chunkZone;
 		#endregion
 
+		#region optional baked AO
+		[SerializeField] private CustomRenderTexture aoTexture;
+		[SerializeField] private Material aoMaterial;
+		private const int AoMaxZones = 128;
+		private CustomRenderTextureUpdateZone[] aoZones = new CustomRenderTextureUpdateZone[AoMaxZones];
+		private Vector4[] aoRects = new Vector4[AoMaxZones];
+		private Vector4[] aoLayers = new Vector4[AoMaxZones];
+		private int aoZonesCount;
+		private bool aoScheduled;
+		#endregion
+
 		#region CPU gen
 		private bool readbackRead;
 		private bool readbackRender;
@@ -149,6 +160,13 @@ namespace VRC_MINE.World
 		}
 
 
+		// VRChat may re-enable these every frame, so they are forced off after all other updates.
+		private void LateUpdate()
+		{
+			VRCCameraSettings.ScreenCamera.AllowHDR = false;
+			VRCCameraSettings.ScreenCamera.AllowMSAA = false;
+		}
+
 		private void Update()
 		{
 			zonesCount = 0;
@@ -175,6 +193,8 @@ namespace VRC_MINE.World
 			{
 				UpdateVoxelWorld();
 			}
+
+			ScheduleAmbientOcclusion();
 
 			if (optimizerUpdate)
 			{
@@ -218,6 +238,54 @@ namespace VRC_MINE.World
 			setBlockValues[setBlocksCount] = block;
 			setBlockPositions[setBlocksCount] = selectedBlock;
 			setBlocksCount++;
+		}
+
+		// Same mechanism as AddZone: a prepared zone is copied into a preallocated array, because that
+		// is the only way to change Custom Render Texture zones dynamically in Udon. The prepared zone
+		// only selects the layers; the vertex shader places the quad from aoRects (texel x, y, w, h).
+		// A rectangle crossing the texture edge is split into up to 4 pieces.
+		private void AddAoRect(CustomRenderTextureUpdateZone[] zonesArray, int index, int layerStart, int layerCount, int x, int y, int w, int h)
+		{
+			x &= 511;
+			y &= 511;
+			int w1 = Mathf.Min(w, 512 - x);
+			int h1 = Mathf.Min(h, 512 - y);
+			PushAoRect(zonesArray, index, layerStart, layerCount, x, y, w1, h1);
+			if (w1 < w) PushAoRect(zonesArray, index, layerStart, layerCount, 0, y, w - w1, h1);
+			if (h1 < h)
+			{
+				PushAoRect(zonesArray, index, layerStart, layerCount, x, 0, w1, h - h1);
+				if (w1 < w) PushAoRect(zonesArray, index, layerStart, layerCount, 0, 0, w - w1, h - h1);
+			}
+		}
+
+		private void PushAoRect(CustomRenderTextureUpdateZone[] zonesArray, int index, int layerStart, int layerCount, int x, int y, int w, int h)
+		{
+			aoRects[aoZonesCount] = new Vector4(x, y, w, h);
+			// prepared zones: the chunk zone is 16x16 texels, a layer zone is 1x1
+			aoLayers[aoZonesCount] = new Vector4(layerStart, layerCount, layerCount > 1 ? 16 : 1, 0);
+			Array.Copy(zonesArray, index, aoZones, aoZonesCount, 1);
+			aoZonesCount++;
+		}
+
+		// The bake reads the voxel world texture, so it runs one frame after the world was changed:
+		// then the world update of the previous frame is guaranteed to be finished.
+		private void ScheduleAmbientOcclusion()
+		{
+			if (aoZonesCount == 0 || aoScheduled) return;
+			aoScheduled = true;
+			SendCustomEventDelayedFrames(nameof(UpdateAmbientOcclusion), 1);
+		}
+
+		public void UpdateAmbientOcclusion()
+		{
+			aoScheduled = false;
+			aoMaterial.SetInt("_AOZonesCount", aoZonesCount);
+			aoMaterial.SetVectorArray("_AORects", aoRects);
+			aoMaterial.SetVectorArray("_AOLayers", aoLayers);
+			aoTexture.SetUpdateZones(aoZones);
+			aoTexture.Update();
+			aoZonesCount = 0;
 		}
 
 		private void UpdateColliders(Vector3Int previousPos, Vector3Int pos)
@@ -452,6 +520,8 @@ namespace VRC_MINE.World
 			voxelWorldMaterial.SetInt("_OffsetY", pos.y);
 			genChunk = true;
 			AddZone(chunkZone, 0);
+			// the new chunk plus a one block border: neighbours of the border depend on it
+			AddAoRect(chunkZone, 0, 0, 130, ((pos.x & 31) << 4) - 1, ((pos.y & 31) << 4) - 1, 18, 18);
 			UpdateOptimizerChunk(pos);
 			int x = pos.x & 31;
 			int z = pos.y & 31;
@@ -570,6 +640,9 @@ namespace VRC_MINE.World
 				blockId[zonesCount] = setBlockValues[i];
 				zoneOffsets[zonesCount] = new Vector4((pos.x + 256) & 511, (pos.z + 256) & 511, 0, 0);
 				AddZone(zoneLayers, pos.y);
+				// the 3x3 neighbourhood in layers y-1..y+1 (AO of a voxel reads its 3x3x3 surroundings)
+				for (int l = Mathf.Max(pos.y - 1, 0); l <= Mathf.Min(pos.y + 1, 127); l++)
+					AddAoRect(zoneLayers, l, l, 1, (pos.x & 511) - 1, (pos.z & 511) - 1, 3, 3);
 				var ch = new Vector2Int((pos.x >> 5 & 15) << 5, (pos.z >> 5 & 15) * 12);
 				optimizerCtrl.SetPixel(pos.x & 511, ch.y + (pos.y >> 5), updateColors[0]);
 				optimizerCtrl.SetPixel((pos.x + 1) & 511, ch.y + (pos.y >> 5), updateColors[0]);
@@ -606,6 +679,40 @@ namespace VRC_MINE.World
 		private byte[] setBlockValues = new byte[128];
 
 #if UNITY_EDITOR && !COMPILER_UDONSHARP
+		private const string AoMaterialPath = "Assets/NewShaders/Gen/VoxelAO.mat";
+		private const string AoTexturePath = "Assets/NewShaders/Gen/VoxelAO.asset";
+		private const string WorldMaterialPath = "Assets/NewShaders/View/WorldShow.mat";
+
+		[UnityEditor.MenuItem("VRC_MINE/Ambient Occlusion/Assign AO textures and use AO shader")]
+		private static void EnableAO()
+		{
+			WorldGenerator generator = FindObjectOfType<WorldGenerator>();
+			var texture = UnityEditor.AssetDatabase.LoadAssetAtPath<CustomRenderTexture>(AoTexturePath);
+			var bakeMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(AoMaterialPath);
+			var worldMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(WorldMaterialPath);
+			var shader = UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>("Assets/NewShaders/View/WorldShowAO.shader");
+			UnityEditor.Undo.RecordObject(generator, "Enable AO");
+			generator.aoTexture = texture;
+			generator.aoMaterial = bakeMaterial;
+			UnityEditor.EditorUtility.SetDirty(generator);
+			UdonSharpEditor.UdonSharpEditorUtility.CopyProxyToUdon(generator);
+			worldMaterial.shader = shader;
+			worldMaterial.SetTexture("_AOTex", texture);
+			UnityEditor.EditorUtility.SetDirty(worldMaterial);
+			UnityEditor.AssetDatabase.SaveAssets();
+			UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(generator.gameObject.scene);
+			Debug.Log("AO: textures assigned to WorldGenerator, WorldShow.mat uses WorldShowAO. Save the scene.");
+		}
+
+		[UnityEditor.MenuItem("VRC_MINE/Ambient Occlusion/Use old shader")]
+		private static void UseOldShader()
+		{
+			var worldMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(WorldMaterialPath);
+			worldMaterial.shader = UnityEditor.AssetDatabase.LoadAssetAtPath<Shader>("Assets/NewShaders/View/WorldShow.shader");
+			UnityEditor.EditorUtility.SetDirty(worldMaterial);
+			UnityEditor.AssetDatabase.SaveAssets();
+		}
+
 		[ContextMenu("ChunkGenZonesCreate")]
 		private void ChunkGenZonesCreate()
 		{
