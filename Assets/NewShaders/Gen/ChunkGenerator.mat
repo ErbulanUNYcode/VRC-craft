@@ -78,8 +78,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _BumpScale: 1
-    - _ChunkPosX: -8144
-    - _ChunkPosY: 15152
+    - _ChunkPosX: 112
+    - _ChunkPosY: 192
     - _Cutoff: 0.5
     - _DebugBiome: 10
     - _DebugStructureSize: 0

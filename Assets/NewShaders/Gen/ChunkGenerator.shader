@@ -44,6 +44,7 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                 nointerpolation int3 structureInfo : TEXCOORD4;
                 nointerpolation int2 structureRootWorld : TEXCOORD5;
                 nointerpolation uint structureVariantHash : TEXCOORD6;
+                nointerpolation uint structureGenerationFlags : TEXCOORD7;
             };
 
             Texture2D<uint4> _Data;
@@ -323,8 +324,9 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                 return hash2DSeeded(p, asuint(_Seed));
             }
 
-            static const uint TerrainZone = 457u;
-            static const uint LastProtectedZone = 709u;
+            static const uint ProtectedZoneStart = 457u;
+            static const uint TerrainZone = 709u;
+            static const uint LastProtectedZone = 708u;
 
             float hash21(int2 p)
             {
@@ -468,9 +470,10 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                 int localX = i.structureRaster.z + outputPixel.x - i.structureRaster.x;
                 int grownY = i.structureRaster.w + outputPixel.y - i.structureRaster.y;
                 int atlasY = grownY;
-                if (i.structureInfo.z > 0 && grownY > 1)
-                    atlasY = grownY <= i.structureInfo.z + 1
-                        ? 1
+                int stretchStart = (i.structureGenerationFlags & 4u) != 0u ? 2 : 1;
+                if (i.structureInfo.z > 0 && grownY > stretchStart)
+                    atlasY = grownY <= i.structureInfo.z + stretchStart
+                        ? stretchStart
                         : grownY - i.structureInfo.z;
 
                 int structureWidth = abs(i.structureInfo.y);
@@ -489,8 +492,8 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                 uint settings = structurePixel.a;
                 bool protectedPixel = (settings & 16u) != 0u;
                 bool mandatoryPixel = (settings & 32u) != 0u;
-                bool optionalPass = zoneIndex < TerrainZone;
-                bool protectedPass = zoneIndex > TerrainZone && zoneIndex <= LastProtectedZone;
+                bool optionalPass = zoneIndex < ProtectedZoneStart;
+                bool protectedPass = zoneIndex >= ProtectedZoneStart && zoneIndex <= LastProtectedZone;
                 bool mandatoryPass = zoneIndex > LastProtectedZone;
                 if ((optionalPass && (protectedPixel || mandatoryPixel)) ||
                     (protectedPass && (!protectedPixel || mandatoryPixel)) ||
@@ -646,7 +649,7 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                     return zone;
                 }
 
-                int bottom = (int)height - ((distribution.b & 4u) != 0u ? 2 : 0);
+                int bottom = (int)height - ((distribution.b & 4u) != 0u ? 1 : 0);
                 int rootBlock = GenerateTerrainValue(int3(rootWorld.x, (int)height, rootWorld.y), true);
                 bool validGround = waterDepth == 1 ? rootBlock == 191
                     : waterDepth > 1 ? rootBlock != 0
@@ -675,6 +678,7 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
                 zone.structureMetadata = structureMetadata;
                 zone.structureRootWorld = rootWorld;
                 zone.structureVariantHash = hash2D(rootWorld);
+                zone.structureGenerationFlags = distribution.b;
                 zone.structureRaster = int4(outputLeft, clippedBottom, clippedLeft - left, clippedBottom - bottom);
                 int atlasLayer = sourceLayer + negative.y;
                 zone.structureInfo = int3(mirrorZ ? ~atlasLayer : atlasLayer, mirrorX ? -width : width, growth);

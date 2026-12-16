@@ -16,6 +16,7 @@ namespace VRC_MINE.GamePlay
 		[SerializeField] private GameObject PCPlus;
 		[SerializeField] private GameObject selectedCube;
 		[SerializeField] private NetManager netManager;
+		[SerializeField] private byte testBlock;
 		private VRCPlayerApi localPlayer;
 		private Vector3Int selectedBlock;
 		private Vector3Int selectedAir;
@@ -179,7 +180,7 @@ namespace VRC_MINE.GamePlay
 			//PC rmk
 			if (!localPlayer.IsUserInVR())
 			{
-				if (value) Place(1);
+				if (value) Place(testBlock);
 			}
 		}
 

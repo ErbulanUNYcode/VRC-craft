@@ -24,7 +24,7 @@ Shader "VRC_MINE/WorldShow"
 
     SubShader
     {
-        Tags { "RenderType"="Opaque" }
+        Tags { "RenderType"="WorldChunk" }
 
         Cull Off
         Blend One Zero
@@ -36,6 +36,7 @@ Shader "VRC_MINE/WorldShow"
             #pragma target 4.5
             #include "UnityCG.cginc"
             #include "../Optimization/SurfaceVisibility.cginc"
+            #include "../Optimization/WorldVertexDecode.cginc"
             
             Texture3D<uint> _MainTex;
             Texture2D<fixed2> _LightTex;
@@ -75,8 +76,10 @@ Shader "VRC_MINE/WorldShow"
                 nointerpolation fixed4 light : TEXCOORD6;
             };
 
-            v2f vert(appdata v)
+            v2f vert(WorldVertexIn vin)
             {
+                appdata v;
+                DecodeWorldVertex(vin.packed, v.vertex, v.color, v.uv);
                 v2f o = (v2f)0;
                 bool face;
 
@@ -297,7 +300,7 @@ Shader "VRC_MINE/WorldShow"
                 // faceData's face bit is opposite to the optimizer's side order.
                 uint side = axis * 2u + (face ? 1u : 0u);
                 outsideBlock = convertVine(outsideBlock, side, true);
-                if (outsideBlock >= _AirLimit + 19u)
+                [branch] if (outsideBlock >= _AirLimit + 19u)
                 {
                     // Debug grid, kept for quick diagnostics:
                     // if (DebugGrid(p, offset)) return DebugGridColor(offset);
@@ -312,7 +315,7 @@ Shader "VRC_MINE/WorldShow"
                 float mipLevel = clamp(log2(max(footprint, 1.0)), 0.0, 5.0);
                 uint insideBlock = 0u;
                 fixed4 c = 0;
-                if (outsideBlock <= _AirLimit)
+                [branch] if (outsideBlock <= _AirLimit)
                 {
                     insideBlock = block(insideVoxel);
                     insideBlock = convertVine(insideBlock, side, false);
@@ -323,7 +326,7 @@ Shader "VRC_MINE/WorldShow"
                 }
                 if (outsideBlock >= _AirLimit)
                     c = SampleSurface(outsideBlock, outsideVoxel, uv, atlasFace ^ 1u, mipLevel);
-                if (c.a < 0.25)
+                [branch] if (c.a < 0.25)
                 {
                     if (outsideBlock != _AirLimit)
                     {

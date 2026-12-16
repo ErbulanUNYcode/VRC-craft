@@ -11,6 +11,37 @@ namespace VRC_MINE.Tools
 		[SerializeField] private BlockTexture[] blocks;
 		internal BlockTexture[] Blocks => blocks;
 
+		// Отдельный массив обычных текстур (по одной на сущность): собирается в свой Texture2DArray отдельной кнопкой.
+		[SerializeField] private Texture2D[] entityTextures;
+
+		// Air limit: every block before the glass block is air. Pushed into _AirLimit of all listed materials.
+		[SerializeField] private BlockTexture glassBlock;
+		[SerializeField] private Material[] airLimitMaterials;
+		[SerializeField] private int airLimit;
+		public int AirLimit => airLimit;
+
+		private void OnValidate()
+		{
+			// Material writes are not allowed to touch assets mid-import, so defer to the editor loop.
+			EditorApplication.delayCall += ApplyAirLimit;
+		}
+
+		public void ApplyAirLimit()
+		{
+			if (this == null) return;
+			int index = blocks == null || glassBlock == null ? -1 : System.Array.IndexOf(blocks, glassBlock);
+			if (index < 0) return;
+			airLimit = index;
+			if (airLimitMaterials == null) return;
+			foreach (var material in airLimitMaterials)
+			{
+				if (material == null || !material.HasProperty("_AirLimit") || material.GetInt("_AirLimit") == airLimit) continue;
+				material.SetInt("_AirLimit", airLimit);
+				EditorUtility.SetDirty(material);
+			}
+			EditorUtility.SetDirty(this);
+		}
+
 		private const string savePath = "Assets/Textures/Atlas/";
 		private const int blockTextureSize = 32;
 		private const int blocksPerAxis = 16;
@@ -19,6 +50,7 @@ namespace VRC_MINE.Tools
 
 		public void BuildAtlas()
 		{
+			ApplyAirLimit();
 			var atlasPixels = new Color32[sideCount][];
 			var flipPixels = new Color32[sideCount][];
 			for (int side = 0; side < sideCount; side++)
@@ -152,6 +184,69 @@ namespace VRC_MINE.Tools
 			SaveOrUpdate(faces, savePath + name + "_faces_array.asset", "Faces");
 			AssetDatabase.SaveAssets();
 			AssetDatabase.Refresh();
+		}
+
+		// Собирает entityTextures в Texture2DArray: слой i = entityTextures[i]. Пустые элементы дают прозрачный слой.
+		public void BuildEntityArray()
+		{
+			int count = entityTextures == null ? 0 : entityTextures.Length;
+			if (count == 0)
+			{
+				Debug.LogError("Entity textures list is empty.", this);
+				return;
+			}
+
+			var array = new Texture2DArray(blockTextureSize, blockTextureSize, count, TextureFormat.RGBA32, 2, false)
+			{
+				name = name + "_entities_array",
+				filterMode = FilterMode.Point,
+				wrapMode = TextureWrapMode.Clamp
+			};
+			for (int slice = 0; slice < count; slice++)
+			{
+				var pixels = new Color32[blockTextureSize * blockTextureSize];
+				var texture = entityTextures[slice];
+				if (texture != null)
+				{
+					if (texture.width != blockTextureSize || texture.height != blockTextureSize)
+						Debug.LogError($"{texture.name}: expected a {blockTextureSize}x{blockTextureSize} texture (slice {slice}).", texture);
+					else if (!texture.isReadable)
+						Debug.LogError($"{texture.name}: enable Read/Write in the import settings (slice {slice}).", texture);
+					else
+						pixels = texture.GetPixels32();
+				}
+				array.SetPixels32(pixels, slice, 0);
+				array.SetPixels32(DownsampleHalf(pixels, blockTextureSize), slice, 1);
+			}
+			array.Apply(false, false);
+
+			SaveOrUpdate(array, savePath + name + "_entities_array.asset", "Entities");
+			AssetDatabase.SaveAssets();
+			AssetDatabase.Refresh();
+		}
+
+		// Один уровень mip (16x16): усреднение 2x2 по непрозрачным пикселям. Альфа только 0 или 255:
+		// пиксель остаётся, если непрозрачны минимум 2 из 4 (как в CombineMipPixels), без полупрозрачности.
+		private static Color32[] DownsampleHalf(Color32[] source, int size)
+		{
+			int half = size >> 1;
+			var result = new Color32[half * half];
+			for (int y = 0; y < half; y++)
+			for (int x = 0; x < half; x++)
+			{
+				int r = 0, g = 0, b = 0, count = 0;
+				for (int dy = 0; dy < 2; dy++)
+				for (int dx = 0; dx < 2; dx++)
+				{
+					Color32 c = source[(x * 2 + dx) + (y * 2 + dy) * size];
+					if (c.a < 128) continue;
+					r += c.r; g += c.g; b += c.b; count++;
+				}
+				result[x + y * half] = count < 2
+					? new Color32(0, 0, 0, 0)
+					: new Color32((byte)(r / count), (byte)(g / count), (byte)(b / count), 255);
+			}
+			return result;
 		}
 
 		private static void BuildFaceMipmaps(Texture2DArray texture, Color32[][] basePixels, int baseSize)
@@ -299,6 +394,11 @@ namespace VRC_MINE.Tools
 			{
 				((MineAtlas)target).BuildAtlas();
 				Debug.Log("Atlas built");
+			}
+
+			if (GUILayout.Button("Build Entity Array"))
+			{
+				((MineAtlas)target).BuildEntityArray();
 			}
 		}
 	}

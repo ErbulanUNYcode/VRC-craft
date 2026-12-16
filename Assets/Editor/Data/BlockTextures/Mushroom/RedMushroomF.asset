@@ -49,7 +49,7 @@ MonoBehaviour:
     randomFlipDiagonal: 1
     randomFlipHorizontal: 1
     randomFlipVertical: 1
-  - texture: {fileID: 2800000, guid: 5f2741e0369cfd54891a812d50980e7a, type: 3}
+  - texture: {fileID: 2800000, guid: 1c0a629866485aa4a8430c44d2870391, type: 3}
     flipDiagonal: 0
     flipHorizontal: 0
     flipVertical: 0

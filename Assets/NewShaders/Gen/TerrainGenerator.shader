@@ -202,6 +202,33 @@ Shader "VRC_MINE/TerrainGenerator"
                 0  // Wasteland2
             };
 
+            static const float2 Climate[18] =
+            // x = temperature, y = humidity (0..1)
+            {
+                float2(0.50, 1.00), // Ocean
+                float2(0.08, 0.45), // Tundra
+
+                float2(0.12, 0.65), // SnowForest
+                float2(0.10, 0.70), // SnowTaiga
+                float2(0.18, 0.50), // SnowPlain
+
+                float2(0.28, 0.65), // Taiga
+                float2(0.38, 0.75), // DarkForest
+                float2(0.42, 0.95), // Swamp
+                float2(0.60, 0.82), // DenseForest
+
+                float2(0.55, 0.45), // Plain
+                float2(0.52, 0.62), // Forest
+                float2(0.48, 0.68), // BrichForest
+                float2(0.62, 0.68), // SakuraForest
+
+                float2(0.95, 0.10), // Desert
+                float2(0.85, 0.35), // Savanna
+                float2(0.85, 0.95), // Jungle
+                float2(0.75, 0.15), // Wasteland
+                float2(0.70, 0.20)  // Wasteland2
+            };
+
             float lerp1(float a, float b, float t){return a + t * (b - a);}
 
             float fade(float t){return t * t * (3.0 - 2.0 * t);}
@@ -409,7 +436,26 @@ Shader "VRC_MINE/TerrainGenerator"
                     if(biomesWeights[17].x>0.2) resultB = 17+(resultB>>5<<5);
                 }
 
-                return uint4(height,resultB,0,0);
+                float2 climate = 0;
+                for(int i = 0; i < 18; i++)
+                {
+                    climate += biomesWeights[i].x * Climate[i];
+                }
+                climate /= 256;
+
+                // Near rivers humidity rises by half of the remaining gap:
+                // 0.6 -> 0.8, 0.8 -> 0.9 at full river strength.
+                float riverWet = saturate(river / 256) * 0.5;
+                climate.y += (1.0 - climate.y) * riverWet;
+
+                // Blue stores the upper four bits of 6-bit temperature and
+                // humidity values. Alpha stores their two extra low bits;
+                // its upper four bits remain reserved for water turbidity.
+                uint temperature6 = (uint)round(saturate(climate.x) * 63.0);
+                uint humidity6 = (uint)round(saturate(climate.y) * 63.0);
+                uint climateBlue = ((temperature6 >> 2u) << 4u) | (humidity6 >> 2u);
+                uint climateAlpha = (temperature6 & 3u) | ((humidity6 & 3u) << 2u);
+                return uint4(height, resultB, climateBlue, climateAlpha);
             }
 
             ENDHLSL

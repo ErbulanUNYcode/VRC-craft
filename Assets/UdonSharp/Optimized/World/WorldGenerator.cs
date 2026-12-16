@@ -20,6 +20,7 @@ namespace VRC_MINE.World
 		[SerializeField] private Material optimizerMaterial;
 		[SerializeField] private Material chunkGeneratorMaterial;
 		[SerializeField] private Material chunkTerrainGeneratorMaterial;
+		[SerializeField] private Material biomeColorMaterial;
 		#endregion
 
 		#region prefabs
@@ -36,7 +37,6 @@ namespace VRC_MINE.World
 
 		#region systems
 		[SerializeField] private GamePlay.BlockSelector blockSelector;
-		[SerializeField] private ChunkMeshGenerator chunkMeshGenerator;
 		#endregion
 
 
@@ -51,6 +51,7 @@ namespace VRC_MINE.World
 		[SerializeField] private CustomRenderTexture readbackTexture;
 		[SerializeField] private CustomRenderTexture chunkGenerator;
 		[SerializeField] private CustomRenderTexture chunkTerrainGenerator;
+		[SerializeField] private CustomRenderTexture biomeColor;
 		#endregion
 
 		#region GPU gen
@@ -247,6 +248,8 @@ namespace VRC_MINE.World
 		private void UpdateCenter(Vector3Int pos)
 		{
 			var oldP = p;
+			int dirX = pos.x > p.x + 32 ? 1 : (pos.x < p.x - 32 ? -1 : 0);
+			int dirZ = pos.z > p.y + 32 ? 1 : (pos.z < p.y - 32 ? -1 : 0);
 			if (pos.x > p.x + 32)
 			{
 				p.x = pos.x >> 5 << 5;
@@ -274,7 +277,7 @@ namespace VRC_MINE.World
 			}
 			else if (pos.z < p.y - 32)
 			{
-				p.y = pos.z >> 5 << 5;
+				p.y = (pos.z >> 5 << 5) + 32;
 				if (pos.x > p.x + 16)
 					p.x = (pos.x >> 5 << 5) + 32;
 				else if (pos.x < p.x - 16)
@@ -283,6 +286,15 @@ namespace VRC_MINE.World
 
 			if (p != oldP)
 			{
+				string direction = "";
+				if (dirX > 0) direction += "X+";
+				else if (dirX < 0) direction += "X-";
+				if (dirZ > 0) direction += "Z+";
+				else if (dirZ < 0) direction += "Z-";
+				Debug.Log("[UpdateCenter] dir=" + direction +
+					" old=(" + oldP.x + "," + oldP.y +
+					") new=(" + p.x + "," + p.y +
+					") avatar=(" + pos.x + "," + pos.z + ")");
 				Vector2Int newWorldPos = new Vector2Int(p.x >> 4, p.y >> 4);
 				ClearChunks(worldPos, newWorldPos);
 				optimizerUpdate = true;
@@ -433,6 +445,9 @@ namespace VRC_MINE.World
 			chunkGeneratorMaterial.SetInt("_ChunkPosX", pos.x * 16);
 			chunkGeneratorMaterial.SetInt("_ChunkPosY", pos.y * 16);
 			chunkGenerator.Update();
+			biomeColorMaterial.SetInt("_OffsetX", pos.x);
+			biomeColorMaterial.SetInt("_OffsetY", pos.y);
+			biomeColor.Update();
 			voxelWorldMaterial.SetInt("_OffsetX", pos.x);
 			voxelWorldMaterial.SetInt("_OffsetY", pos.y);
 			genChunk = true;
@@ -631,16 +646,6 @@ namespace VRC_MINE.World
 				}
 			}
 
-			Debug.Log("Terrain zone index (zero-based): " + chunkGenZones.Count, this);
-			chunkGenZones.Add(new CustomRenderTextureUpdateZone
-			{
-				updateZoneCenter = new Vector3(128, 65, 0.5f),
-				updateZoneSize = new Vector3(256, 130, 1),
-				rotation = 0,
-				passIndex = -1,
-				needSwap = false
-			});
-
 			for (int z = -4; z < 20; z += 4)
 			{
 				for (int x = -4; x < 20; x += 4)
@@ -662,6 +667,16 @@ namespace VRC_MINE.World
 					}
 				}
 			}
+
+			Debug.Log("Terrain zone index (zero-based): " + chunkGenZones.Count, this);
+			chunkGenZones.Add(new CustomRenderTextureUpdateZone
+			{
+				updateZoneCenter = new Vector3(128, 65, 0.5f),
+				updateZoneSize = new Vector3(256, 130, 1),
+				rotation = 0,
+				passIndex = -1,
+				needSwap = false
+			});
 
 			for (int z = -4; z < 20; z += 4)
 			{

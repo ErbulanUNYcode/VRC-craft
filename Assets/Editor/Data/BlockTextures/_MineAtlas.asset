@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   blocks:
   - {fileID: 11400000, guid: 9eb170d36e870de488c18a5254b8187c, type: 2}
+  - {fileID: 11400000, guid: d7e575cab30202b4f9a4551608087722, type: 2}
   - {fileID: 11400000, guid: 54d755e1a311c2f43851bb68650795c2, type: 2}
   - {fileID: 11400000, guid: 766917a6a7f835746b1955c2ee97fdfc, type: 2}
   - {fileID: 11400000, guid: d502a8791f0184d4f8519d27e7b8db8d, type: 2}
@@ -33,7 +34,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 268b7e0767493be41bb4ed971a9ad9aa, type: 2}
   - {fileID: 11400000, guid: f59658acfcbec4348837f05f8e1d2856, type: 2}
   - {fileID: 11400000, guid: 65b18b087a2b2fc4a9079980cbe8b502, type: 2}
-  - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
   - {fileID: 0}
@@ -262,3 +262,14 @@ MonoBehaviour:
   - {fileID: 11400000, guid: bbacfda8f176d6b4fb1b8428fa3fa057, type: 2}
   - {fileID: 11400000, guid: 51151913e660b9444b9cf532d749fd71, type: 2}
   - {fileID: 11400000, guid: a4c87456e4e382f488948c29b1f48f65, type: 2}
+  entityTextures:
+  - {fileID: 2800000, guid: 2ba074d5f990c294db63b6acc06bb655, type: 3}
+  - {fileID: 2800000, guid: 6be1c2ddb2665f245a0e1d3b3823725f, type: 3}
+  glassBlock: {fileID: 11400000, guid: 54d755e1a311c2f43851bb68650795c2, type: 2}
+  airLimitMaterials:
+  - {fileID: 2100000, guid: 446d3de4f65875140984336df33a754a, type: 2}
+  - {fileID: 2100000, guid: 694052af905b6444fbf8681d270b2c1f, type: 2}
+  - {fileID: 2100000, guid: ab5886f978ecc184d822d6374087717f, type: 2}
+  - {fileID: 2100000, guid: 7535917e970600d429d5b5d3ad1b5c0d, type: 2}
+  - {fileID: 2100000, guid: 915f2d46a6080cb44a648149a23a8308, type: 2}
+  airLimit: 2

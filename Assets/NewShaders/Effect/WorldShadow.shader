@@ -6,9 +6,9 @@ Shader "VRC_MINE/WorldShadow"
         _MainTex ("Texture", 3D) = "white" {}
         _Optimizer ("Optimizer", 2D) = "white" {}
         _Atlas ("Block Atlas", 2DArray) = "" {}
-        _Special ("Special", Float) = 0
     }
 
+    // Everything that is not a voxel chunk: ordinary meshes, drawn by their own vertex positions.
     SubShader
     {
         Tags { "RenderType"="Opaque" }
@@ -26,11 +26,50 @@ Shader "VRC_MINE/WorldShadow"
             #pragma target 4.5
             #include "UnityCG.cginc"
 
+            struct appdata { float4 vertex : POSITION; };
+
+            struct v2f
+            {
+                float4 vertex : SV_POSITION;
+                noperspective float depth : TEXCOORD0;
+            };
+
+            v2f vert(appdata v)
+            {
+                v2f o;
+                o.vertex = UnityObjectToClipPos(v.vertex);
+                o.depth = -mul(UNITY_MATRIX_MV, v.vertex).z/_ProjectionParams.z;
+                return o;
+            }
+
+            float frag(v2f i) : SV_Target { return i.depth; }
+            ENDCG
+        }
+    }
+
+    // Voxel world chunks (RenderType WorldChunk): vertices are moved by the _Optimizer texture and faces are checked against the block texture.
+    SubShader
+    {
+        Tags { "RenderType"="WorldChunk" }
+
+        Cull Off
+        ZWrite On
+        ZTest LEqual
+        Blend Off
+
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 4.5
+            #include "UnityCG.cginc"
+
             #include "../Optimization/SurfaceVisibility.cginc"
+            #include "../Optimization/WorldVertexDecode.cginc"
             Texture3D<uint> _MainTex;
             UNITY_DECLARE_TEX2DARRAY(_Atlas);
             Texture2D<uint4> _Optimizer;
-            bool _Special;
 
             struct appdata
             {
@@ -47,16 +86,11 @@ Shader "VRC_MINE/WorldShadow"
                 nointerpolation fixed faceData : TEXCOORD2;
             };
 
-            v2f vert(appdata v)
+            v2f vert(WorldVertexIn vin)
             {
+                appdata v;
+                DecodeWorldVertex(vin.packed, v.vertex, v.color, v.uv);
                 v2f o = (v2f)0;
-                if(!_Special)
-                {
-                    o.vertex = UnityObjectToClipPos(v.vertex);
-                    o.faceData = 0;
-                    o.depth = -mul(UNITY_MATRIX_MV, v.vertex).z/_ProjectionParams.z;
-                    return o;
-                }
                 if(v.color.y!=1||v.vertex.y>0)
                 {
                     int2 ch = unity_ObjectToWorld._m03_m23;
@@ -106,18 +140,10 @@ Shader "VRC_MINE/WorldShadow"
                     }
                 }
                 o.inter = unity_ObjectToWorld._m03_m13_m23+v.vertex.xyz;
-                if(_Special)
-                {
-                    float3 objectPos = round(unity_ObjectToWorld._m03_m13_m23);
-
-                    float3 relativePos = v.vertex.xyz + objectPos - _WorldSpaceCameraPos;
-
-                    float3 viewPos = mul((float3x3)UNITY_MATRIX_V, relativePos);
-
-                    o.vertex = mul(UNITY_MATRIX_P, float4(viewPos, 1.0));
-                }
-                else
-                o.vertex = UnityObjectToClipPos(v.vertex);
+                float3 objectPos = round(unity_ObjectToWorld._m03_m13_m23);
+                float3 relativePos = v.vertex.xyz + objectPos - _WorldSpaceCameraPos;
+                float3 viewPos = mul((float3x3)UNITY_MATRIX_V, relativePos);
+                o.vertex = mul(UNITY_MATRIX_P, float4(viewPos, 1.0));
                 uint axis = v.color.x ? 0u : v.color.y ? 1u : 2u;
                 o.faceData = axis * 0.125;
                 o.depth = -mul(UNITY_MATRIX_MV, v.vertex).z/_ProjectionParams.z;
@@ -146,7 +172,6 @@ Shader "VRC_MINE/WorldShadow"
 
             float frag(v2f i) : SV_Target
             {
-                if(!_Special) return i.depth;
                 float3 p = i.inter;
                 uint axis = (uint)round(i.faceData * 8.0);
                 int3 offset = axis == 0u ? int3(1,0,0) : axis == 1u ? int3(0,1,0) : int3(0,0,1);

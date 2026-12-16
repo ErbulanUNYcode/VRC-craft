@@ -129,12 +129,12 @@ Shader "VRC_MINE/WorldOptimizator"
 
             uint firstSurface(uint id, uint side);
             uint secondSurface(uint id, uint side);
-            bool showXMinus(int3 a, int3 b) { uint f=firstSurface(block(b),0u); if(f==3u)return false; return visibleType(f,secondSurface(block(a),0u)); }
-            bool showXPlus(int3 a, int3 b) { uint f=firstSurface(block(b),1u); if(f==3u)return false; return visibleType(f,secondSurface(block(a),1u)); }
-            bool showYMinus(int3 a, int3 b) { uint f=firstSurface(block(b),2u); if(f==3u)return false; return visibleType(f,secondSurface(block(a),2u)); }
-            bool showYPlus(int3 a, int3 b) { uint f=firstSurface(block(b),3u); if(f==3u)return false; return visibleType(f,secondSurface(block(a),3u)); }
-            bool showZMinus(int3 a, int3 b) { uint f=firstSurface(block(b),4u); if(f==3u)return false; return visibleType(f,secondSurface(block(a),4u)); }
-            bool showZPlus(int3 a, int3 b) { uint f=firstSurface(block(b),5u); if(f==3u)return false; return visibleType(f,secondSurface(block(a),5u)); }
+            bool showXMinus(int3 a, int3 b) { uint f=firstSurface(block(b),0u); [branch] if(f==3u)return false; return visibleType(f,secondSurface(block(a),0u)); }
+            bool showXPlus(int3 a, int3 b) { uint f=firstSurface(block(b),1u); [branch] if(f==3u)return false; return visibleType(f,secondSurface(block(a),1u)); }
+            bool showYMinus(int3 a, int3 b) { uint f=firstSurface(block(b),2u); [branch] if(f==3u)return false; return visibleType(f,secondSurface(block(a),2u)); }
+            bool showYPlus(int3 a, int3 b) { uint f=firstSurface(block(b),3u); [branch] if(f==3u)return false; return visibleType(f,secondSurface(block(a),3u)); }
+            bool showZMinus(int3 a, int3 b) { uint f=firstSurface(block(b),4u); [branch] if(f==3u)return false; return visibleType(f,secondSurface(block(a),4u)); }
+            bool showZPlus(int3 a, int3 b) { uint f=firstSurface(block(b),5u); [branch] if(f==3u)return false; return visibleType(f,secondSurface(block(a),5u)); }
 
             uint typeOf(uint id)
             {

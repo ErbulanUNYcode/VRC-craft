@@ -25,7 +25,7 @@ CustomRenderTexture:
   m_SRGB: 0
   m_UseDynamicScale: 0
   m_BindMS: 0
-  m_EnableCompatibleFormat: 1
+  m_EnableCompatibleFormat: 0
   m_EnableRandomWrite: 0
   m_TextureSettings:
     serializedVersion: 2
@@ -2333,11 +2333,6 @@ CustomRenderTexture:
     rotation: 0
     passIndex: -1
     needSwap: 0
-  - updateZoneCenter: {x: 128, y: 65, z: 0.5}
-    updateZoneSize: {x: 256, y: 130, z: 1}
-    rotation: 0
-    passIndex: -1
-    needSwap: 0
   - updateZoneCenter: {x: -4, y: -4, z: 1}
     updateZoneSize: {x: 1, y: 1, z: 1}
     rotation: 0
@@ -3595,6 +3590,11 @@ CustomRenderTexture:
     needSwap: 0
   - updateZoneCenter: {x: 16, y: 16, z: -1}
     updateZoneSize: {x: 1, y: 1, z: 1}
+    rotation: 0
+    passIndex: -1
+    needSwap: 0
+  - updateZoneCenter: {x: 128, y: 65, z: 0.5}
+    updateZoneSize: {x: 256, y: 130, z: 1}
     rotation: 0
     passIndex: -1
     needSwap: 0
