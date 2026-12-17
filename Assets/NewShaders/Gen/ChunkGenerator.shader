@@ -572,7 +572,7 @@ Shader "VRC_MINE/Gen/ChunkGenerator"
             bool PassesStructureDistribution(int2 rootWorld, uint4 metadata, uint4 distribution)
             {
                 uint seed = asuint(_Seed) + (metadata.r | (metadata.g << 8u));
-                float2 p = rootWorld / lerp(16.0, 32.0, distribution.g / 255.0);
+                float2 p = rootWorld / lerp(32.0, 64.0, distribution.g / 255.0); // twice as wide as before (16..32)
                 float value = saturate(0.5 + (4.0 * DistributionPerlin(p, seed)
                     + 2.0 * DistributionPerlin(p * 2.0, seed)
                     + DistributionPerlin(p * 4.0, seed)) / 14.0);

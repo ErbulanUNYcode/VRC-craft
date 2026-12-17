@@ -47,6 +47,49 @@ Shader "VRC_MINE/WorldShadow"
         }
     }
 
+    // Alpha-tested meshes (RenderType TransparentCutout), for example avatars on lilToon cutout: the original
+    // material's _MainTex and _Cutoff are visible to the replacement shader, so the cut-out holes stay holes.
+    SubShader
+    {
+        Tags { "RenderType"="TransparentCutout" }
+        Cull Off
+        ZWrite On
+        ZTest LEqual
+        Blend Off
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 4.5
+            #include "UnityCG.cginc"
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+            float _Cutoff;
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
+            struct v2f
+            {
+                float4 vertex : SV_POSITION;
+                float2 uv : TEXCOORD1;
+                noperspective float depth : TEXCOORD0;
+            };
+            v2f vert(appdata v)
+            {
+                v2f o;
+                o.vertex = UnityObjectToClipPos(v.vertex);
+                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                o.depth = -mul(UNITY_MATRIX_MV, v.vertex).z/_ProjectionParams.z;
+                return o;
+            }
+            float frag(v2f i) : SV_Target
+            {
+                // _Color is not used: a material without it would read 0 and lose its whole shadow
+                clip(tex2D(_MainTex, i.uv).a - _Cutoff);
+                return i.depth;
+            }
+            ENDCG
+        }
+    }
     // Voxel world chunks (RenderType WorldChunk): vertices are moved by the _Optimizer texture and faces are checked against the block texture.
     SubShader
     {

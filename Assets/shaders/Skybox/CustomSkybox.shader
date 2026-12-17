@@ -7,7 +7,9 @@ Shader "Unlit/CustomSkybox"
         _Sun ("Sun Texture", 2D) = "white" {}
         _Moon ("Moon Phases", 2DArray) = "" {}
         _TopCol ("Top Color", Color) = (0.0, 0.5, 1.0, 1.0)
-        _BottomCol ("Bottom Color", Color) = (0.0745, 0.306, 0.537, 1.0)
+        _FogColorFront ("Fog Color towards the sun", Color) = (1,1,1,1)
+        _FogColorBack ("Fog Color away from the sun", Color) = (1,1,1,1)
+        [HideInInspector] _FogSunDirection ("Horizontal sun direction", Vector) = (0,0,1,0)
         _HorizonCol ("Horizon Color", Color) = (0.788, 0.992, 1.0, 1.0)
         _ReleCol ("Relief Color", Color) = (1.0, 0.0, 0.0, 1.0)
         _SunLightCol ("Sun Light Color", Color) = (1.0, 1.0, 0.0, 1.0)
@@ -28,15 +30,20 @@ Shader "Unlit/CustomSkybox"
             #pragma vertex vert
             #pragma fragment frag
             #pragma require 2darray
+            #pragma target 4.5
 
             #include "UnityCG.cginc"
             
-            sampler2D _Clouds;
+            Texture2D<float> _Clouds; // single channel
+            SamplerState sampler_Clouds;
+            float4 _Clouds_TexelSize;
             samplerCUBE _StarsCube;
             sampler2D _Sun;
             UNITY_DECLARE_TEX2DARRAY(_Moon);
             fixed4 _TopCol;
-            fixed4 _BottomCol;
+            fixed4 _FogColorFront;
+            fixed4 _FogColorBack;
+            float4 _FogSunDirection;
             fixed4 _HorizonCol;
             fixed4 _ReleCol;
             fixed4 _SunLightCol;
@@ -146,17 +153,38 @@ Shader "Unlit/CustomSkybox"
                 col += alphaGradient * smoothstep(0.1,-0.1,time) * 5 * _ReleCol;
                 
                 // - bottom
-                alphaGradient = smoothstep(-0.05,0,dir.y);
+                alphaGradient = smoothstep(-0.03,0.07,dir.y); // twice as wide as before (-0.05..0) and raised above the horizon
                 lightChanel+=1-alphaGradient;
-                col = alphaGradient * col + (1-alphaGradient) * _BottomCol * smoothstep(-0.1,0.5,time);
+                // the same two fog colors as the world shader, so the landscape blends into the sky
+                // -1 = away from the sun (moon side), +1 = towards the sun. The alpha of each fog color sets how far
+                // its own color holds from its side towards the middle: 0 = linear over the whole half circle, 1 = up to the middle.
+                float sunSide = dot(dir.xz, _FogSunDirection.xz); // planar gradient along the moon-sun axis: no singular point straight down
+                float fogEdgeBack = _FogColorBack.a - 1.0, fogEdgeFront = 1.0 - _FogColorFront.a;
+                float towardsSun = saturate((sunSide - fogEdgeBack) / max(fogEdgeFront - fogEdgeBack, 1e-4));
+                col = alphaGradient * col + (1-alphaGradient) * lerp(_FogColorBack.rgb, _FogColorFront.rgb, towardsSun);
                 
                 // + clouds
                 dir.y += pow(length(dir.xz), 2) /8;
+                // The 20 layers move the lookup by a small fraction of a texel per step, so one Gather of
+                // the 2x2 texel cell serves many steps; the cell is read again only when a step leaves it.
+                // Manual bilinear from the gathered corners = the same result as the old tex2D.
+                float2 cloudOffset = float2(_TimePower/2,_TimePower/3);
+                float2 cloudCell = float2(-1e9, -1e9);
+                float4 cloudCorners = 0;
                 for(float j = 0; j < 20; j ++)
                 {
                     dir.y+=0.004*dir.y;
                     if(dir.y<0.1) continue;
-                    float c = tex2D(_Clouds,(dir.xz/dir.y/64)-0.5+float2(_TimePower/2,_TimePower/3)).r;
+                    float2 texel = ((dir.xz/dir.y/64)-0.5+cloudOffset) * _Clouds_TexelSize.zw - 0.5;
+                    float2 cell = floor(texel);
+                    if (any(cell != cloudCell))
+                    {
+                        cloudCell = cell;
+                        // Gather order: x (0,1), y (1,1), z (1,0), w (0,0)
+                        cloudCorners = _Clouds.GatherRed(sampler_Clouds, (cell + 1.0) * _Clouds_TexelSize.xy);
+                    }
+                    float2 f = texel - cell;
+                    float c = lerp(lerp(cloudCorners.w, cloudCorners.z, f.x), lerp(cloudCorners.x, cloudCorners.y, f.x), f.y);
                     if(c<0.01) continue;
                     c = smoothstep(c,0.01,0.02)*(dir.y-0.1);
                     col *= 1-c;

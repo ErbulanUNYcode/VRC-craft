@@ -74,6 +74,10 @@ public class GradientGenerator : UdonSharpBehaviour
 	[SerializeField] private Transform shadowCameraParent;
 	[SerializeField] private Material worldMaterial;
 	[SerializeField] private Material skyMaterial;
+	private Vector4 fogSunDirection = new Vector4(0f, 0f, 1f, 0f);
+	private float fogSunElevation;
+	private const float MoonFogFront = 0.15f;
+	private const float MoonFogBack = 0.35f;
 	[SerializeField] private Camera shadowCam1;
 	[SerializeField] private Camera shadowCam;
 	[SerializeField] private Shader replacementShader;
@@ -192,8 +196,25 @@ public class GradientGenerator : UdonSharpBehaviour
 		SetFaceLight("_LeftLightColor", gradients[3].Evaluate(secondTime), strength);
 		SetFaceLight("_FrontLightColor", gradients[4].Evaluate(runtimeTime), strength);
 		SetFaceLight("_BackLightColor", gradients[4].Evaluate(backTime), strength);
-		if (gradients.Length > 7)
-			worldMaterial.SetColor("_FogColor", gradients[gradients.Length - 1].Evaluate(runtimeTime));
+		// Two fog colors: towards the sun (gradient 5) and away from it (gradient 6). The world fog and the
+		// lower part of the skybox use the same colors and direction, so the landscape blends into the sky.
+		Color fogFrontColor = gradients[5].Evaluate(runtimeTime);
+		Color fogBackColor = gradients[6].Evaluate(runtimeTime);
+		// Night: a little of the moon god-ray color (depends on the moon phase) lights the fog and the lower sky.
+		// The moon is opposite the sun, so the side away from the sun gets more of it.
+		Color moonLight = GetGodRaysColor(Mathf.Clamp(moonDay, 0, 7));
+		float night = Mathf.Clamp01(-fogSunElevation * 4f) * moonLight.a;
+		fogFrontColor += moonLight * (night * MoonFogFront);
+		fogBackColor += moonLight * (night * MoonFogBack);
+		// alpha is the width of the transition between the two fog colors, not light: keep it from the gradients
+		fogFrontColor.a = gradients[5].Evaluate(runtimeTime).a;
+		fogBackColor.a = gradients[6].Evaluate(runtimeTime).a;
+		worldMaterial.SetColor("_FogColorFront", fogFrontColor);
+		worldMaterial.SetColor("_FogColorBack", fogBackColor);
+		worldMaterial.SetVector("_FogSunDirection", fogSunDirection);
+		skyMaterial.SetColor("_FogColorFront", fogFrontColor);
+		skyMaterial.SetColor("_FogColorBack", fogBackColor);
+		skyMaterial.SetVector("_FogSunDirection", fogSunDirection);
 	}
 
 	private void SetFaceLight(string property, Color color, float strength)
@@ -421,6 +442,11 @@ public class GradientGenerator : UdonSharpBehaviour
 		a = skyMaterial.GetFloat("_Angle") * Mathf.Deg2Rad;
 		pos.x = Mathf.Sin(a) * pos.y;
 		pos.y = Mathf.Cos(a) * pos.y;
+		// pos is the sun direction of the skybox (its +z after the skybox rotations); keep its horizontal part
+		Vector2 sunXZ = new Vector2(pos.x, pos.z);
+		if (sunXZ.sqrMagnitude > 1e-8f) sunXZ.Normalize();
+		fogSunDirection = new Vector4(sunXZ.x, 0f, sunXZ.y, 0f);
+		fogSunElevation = pos.y;
 		a = Mathf.Atan2(pos.x, pos.z);
 		pos.z = new Vector2(pos.x, pos.z).magnitude;
 

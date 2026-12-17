@@ -9,7 +9,8 @@ Shader "VRC_MINE/WorldShow"
         _Atlas ("Atlas", 2DArray) = "" {}
         _AtlasFlipMap ("AtlasFlipMap", 2DArray) = "" {}
         _BiomeColor ("Biome Color", 2D) = "white" {}
-        _FogColor ("FogColor", Color) = (1,1,1,1)
+        _FogColorFront ("Fog Color towards the sun", Color) = (1,1,1,1)
+        _FogColorBack ("Fog Color away from the sun", Color) = (1,1,1,1)
         _WorldBrightness ("World Brightness", Range(1, 1.5)) = 1.08
         _UpLightColor ("UpLightColor", Color) = (1,1,1,1)
         _DownLightColor ("DownLightColor", Color) = (1,1,1,1)
@@ -47,7 +48,9 @@ Shader "VRC_MINE/WorldShow"
             UNITY_DECLARE_TEX2DARRAY(_Atlas);
             Texture2DArray<float4> _AtlasFlipMap;
             sampler2D _BiomeColor;
-            fixed4 _FogColor;
+            fixed4 _FogColorFront;
+            fixed4 _FogColorBack;
+            float4 _FogSunDirection; // xz: horizontal direction to the sun, normalized (set by GradientGenerator)
             float _WorldBrightness;
             fixed4 _UpLightColor;
             fixed4 _DownLightColor;
@@ -73,7 +76,7 @@ Shader "VRC_MINE/WorldShow"
                 float4 vertex : SV_POSITION;
                 float3 inter : TEXCOORD0;
                 float3 shadow : TEXCOORD1;
-                fixed fog : TEXCOORD2;
+                half4 fog : TEXCOORD2; // rgb: fog color for this direction, a: fog amount
                 nointerpolation fixed faceData : TEXCOORD3;
                 nointerpolation fixed4 light : TEXCOORD6;
             };
@@ -147,8 +150,14 @@ Shader "VRC_MINE/WorldShow"
                 o.shadow= mul(_ShadowMatrix, float4(o.inter, 1)).xyz/2+0.5;
                 else
                 o.shadow.xy= mul(_ShadowMatrix, float4(o.inter, 1)).xy/2+0.5;
-                float3 camOffset = (_WorldSpaceCameraPos - o.inter)/333;
-                o.fog = dot(camOffset.xz, camOffset.xz);
+                float3 camOffset = (_WorldSpaceCameraPos - o.inter)/270; // fog is full at 270 m
+                o.fog.a = dot(camOffset.xz, camOffset.xz);
+                // -1 = away from the sun (moon side), +1 = towards the sun. The alpha of each fog color sets how far
+                // its own color holds from its side towards the middle: 0 = linear over the whole half circle, 1 = up to the middle.
+                float sunSide = dot(normalize(-camOffset).xz, _FogSunDirection.xz); // planar gradient along the moon-sun axis
+                float fogEdgeBack = _FogColorBack.a - 1.0, fogEdgeFront = 1.0 - _FogColorFront.a;
+                float towardsSun = saturate((sunSide - fogEdgeBack) / max(fogEdgeFront - fogEdgeBack, 1e-4));
+                o.fog.rgb = lerp(_FogColorBack.rgb, _FogColorFront.rgb, towardsSun);
 
                 float3 objectPos = round(unity_ObjectToWorld._m03_m13_m23);
                 float3 relativePos = v.vertex.xyz + objectPos - _WorldSpaceCameraPos;
@@ -397,7 +406,9 @@ Shader "VRC_MINE/WorldShow"
                 shadow *= 1-pow(ao,0.5)*0.5;
 
                 float3 litColor = c.rgb * (shadow * _WorldBrightness);
-                return float4(lerp(litColor, _FogColor.rgb, i.fog), 1.0);
+                // fog = (distance / 270)^4: the interpolated value is the square, squared once more here
+                float fogAmount = saturate(i.fog.a);
+                return float4(lerp(litColor, i.fog.rgb, fogAmount * fogAmount), 1.0);
             }
 
             ENDCG

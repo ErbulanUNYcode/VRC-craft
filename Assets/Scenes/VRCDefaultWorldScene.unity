@@ -38,7 +38,7 @@ RenderSettings:
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
-  m_IndirectSpecularColor: {r: 0.0063286, g: 0.075134076, b: 0.24792466, a: 1}
+  m_IndirectSpecularColor: {r: 0.18934935, g: 0.28352728, b: 0.51838154, a: 1}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -14837,7 +14837,7 @@ MonoBehaviour:
   depthShader: {fileID: 4800000, guid: 29ece6f51ad97a84a940b3198c05ee60, type: 3}
 --- !u!114 &341252838
 MonoBehaviour:
-  m_ObjectHideFlags: 2
+  m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -21104,6 +21104,7 @@ MonoBehaviour:
   DropEventName: 
   ThrowVelocityBoostMinSpeed: 1
   ThrowVelocityBoostScale: 1
+  OutlineRenderers: []
   currentlyHeldBy: {fileID: 0}
   pickupable: 0
   proximity: 2
@@ -37520,7 +37521,7 @@ PrefabInstance:
         type: 3}
       propertyPath: serializedProgramAsset
       value: 
-      objectReference: {fileID: 11400000, guid: dc257a86a01e4cd4e9523ee5e384e835,
+      objectReference: {fileID: 11400000, guid: c8e88eb725493304682a5faf208b3885,
         type: 2}
     - target: {fileID: 170400984145971946, guid: c055c7dd62f8a8044bf2a4f8666fa699,
         type: 3}
@@ -37542,7 +37543,7 @@ PrefabInstance:
         type: 3}
       propertyPath: serializedProgramAsset
       value: 
-      objectReference: {fileID: 11400000, guid: b8a52b2291ea4a64ebaf05466e7d196d,
+      objectReference: {fileID: 11400000, guid: 1e0ad8734c6a50f46859ca1a4755011f,
         type: 2}
     - target: {fileID: 458223374407863770, guid: c055c7dd62f8a8044bf2a4f8666fa699,
         type: 3}
@@ -37559,6 +37560,12 @@ PrefabInstance:
       propertyPath: _syncMethod
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 473752475613174061, guid: c055c7dd62f8a8044bf2a4f8666fa699,
+        type: 3}
+      propertyPath: serializedProgramAsset
+      value: 
+      objectReference: {fileID: 11400000, guid: 6a0fc6682744f654e8c191a5390c35cd,
+        type: 2}
     - target: {fileID: 1300773301334747744, guid: c055c7dd62f8a8044bf2a4f8666fa699,
         type: 3}
       propertyPath: _syncMethod
@@ -37611,7 +37618,7 @@ PrefabInstance:
         type: 3}
       propertyPath: serializedProgramAsset
       value: 
-      objectReference: {fileID: 11400000, guid: 649aba759d65a2c409203d5f2c6af42f,
+      objectReference: {fileID: 11400000, guid: a79b0c702cb35864384c6a813b8b5dd1,
         type: 2}
     - target: {fileID: 4104359581830787428, guid: c055c7dd62f8a8044bf2a4f8666fa699,
         type: 3}
@@ -37739,7 +37746,7 @@ PrefabInstance:
         type: 3}
       propertyPath: serializedProgramAsset
       value: 
-      objectReference: {fileID: 11400000, guid: 8de78d8cac7936144962fb7e7e7960f8,
+      objectReference: {fileID: 11400000, guid: e35c78ecb53ebd04a8b1b7c121df86d8,
         type: 2}
     - target: {fileID: 7727577548508353628, guid: c055c7dd62f8a8044bf2a4f8666fa699,
         type: 3}

@@ -1,7 +1,7 @@
 Shader "VRC_MINE/Gen/VoxelAO"
 {
-    // Bakes the solid side and diagonal neighbours of the AIR voxel in front of a face, 18 bits per voxel (R32_UInt).
-    // The bit layout is documented in BakedAO.cginc.
+    // Bakes one "darken this corner" bit per corner of the AIR voxel in front of a face (R8_UInt).
+    // The rule and the bit layout are documented in BakedAO.cginc.
     Properties
     {
         _AirLimit ("First Non-Air Block ID", Int) = 2
@@ -94,21 +94,19 @@ Shader "VRC_MINE/Gen/VoxelAO"
 
                 int3 t = int3(xy, layer);
                 uint result = 0u;
-                // sides: -x, +x, -row, +row, -layer, +layer
-                [unroll] for (int n = 0; n < 6; n++)
+                [unroll] for (int k = 0; k < 8; k++)
                 {
-                    int d = (n & 1) ? 1 : -1;
-                    int3 o = n < 2 ? int3(d, 0, 0) : n < 4 ? int3(0, d, 0) : int3(0, 0, d);
-                    if (Solid(t + o)) result |= 1u << n;
-                }
-                // diagonals of the three planes
-                [unroll] for (int k = 0; k < 4; k++)
-                {
-                    int a = (k & 1) ? 1 : -1;
-                    int b = (k & 2) ? 1 : -1;
-                    if (Solid(t + int3(a, b, 0))) result |= 1u << (6 + k);
-                    if (Solid(t + int3(0, a, b))) result |= 1u << (10 + k);
-                    if (Solid(t + int3(a, 0, b))) result |= 1u << (14 + k);
+                    int dx = (k & 1) ? 1 : -1;
+                    int dr = (k & 2) ? 1 : -1;
+                    int dl = (k & 4) ? 1 : -1;
+                    bool sx = Solid(t + int3(dx, 0, 0));
+                    bool sr = Solid(t + int3(0, dr, 0));
+                    bool sl = Solid(t + int3(0, 0, dl));
+                    int n = (sx ? 1 : 0) + (sr ? 1 : 0) + (sl ? 1 : 0);
+                    bool dark = n >= 2;
+                    if (n == 1)
+                        dark = Solid(t + (sx ? int3(0, dr, dl) : sr ? int3(dx, 0, dl) : int3(dx, dr, 0)));
+                    if (dark) result |= 1u << k;
                 }
                 return result;
             }

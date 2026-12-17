@@ -1,46 +1,41 @@
 // Baked ambient occlusion: layout shared by the bake shader, the world shader and the preview.
-// One uint per AIR voxel, 18 bits, in TEXEL space (x, row, layer):
-//   bits 0..5   : solid side neighbours  -x, +x, -row, +row, -layer, +layer
-//   bits 6..9   : diagonal neighbours of the plane x/row,     index cu + 2*cv  (cu: +x, cv: +row)
-//   bits 10..13 : diagonal neighbours of the plane row/layer, index cu + 2*cv  (cu: +row, cv: +layer)
-//   bits 14..17 : diagonal neighbours of the plane x/layer,   index cu + 2*cv  (cu: +x, cv: +layer)
+// One byte per AIR voxel, one bit per corner of the voxel, in TEXEL space (x, row, layer):
+//   bit = cx + 2*crow + 4*clayer. A bit means "darken this corner" and is decided by the bake:
+//   of the 3 side neighbours around the corner, 2 or 3 solid -> dark;
+//   exactly 1 solid -> dark when the edge neighbour formed by the other two directions is solid.
+// A face of the voxel only touches corners where its own neighbour is solid, so one bit serves all 3 faces.
 #ifndef BAKED_AO_INCLUDED
 #define BAKED_AO_INCLUDED
 
-// Every solid side darkens a gradient over the WHOLE block: 1 at that edge, 0 at the opposite edge.
-// A diagonal neighbour is looked at only for a corner whose two sides are both empty:
-// then that corner alone darkens, with a gradient over the whole block as well.
-// axis: 0 = X faces, 1 = Y faces, 2 = Z faces. ft = fraction inside the voxel in texel space (x, row, layer).
-float BakedAO(uint bits, uint axis, float3 ft)
+// Display: two dark corners on one edge of the face = a solid side -> gradient over the WHOLE block from
+// that edge; a dark corner that is not on such an edge -> corner gradient over the whole block.
+// axis: 0 = X faces, 1 = Y faces, 2 = Z faces. ft = fraction inside the voxel in texel space (x, row, layer);
+// its component along the axis is 0 or 1 and selects the side of the voxel the face lies on.
+half BakedAO(uint bits, uint axis, float3 ft)
 {
-    float2 f;
-    uint su, sv, diagShift;
-    if (axis == 1u)      { f = ft.xy; su = 0u; sv = 2u; diagShift = 6u; }
-    else if (axis == 0u) { f = ft.yz; su = 2u; sv = 4u; diagShift = 10u; }
-    else                 { f = ft.xz; su = 0u; sv = 4u; diagShift = 14u; }
+    half2 f;
+    uint su, sv, base;
+    if (axis == 1u)      { f = ft.xy; su = 1u; sv = 2u; base = ft.z > 0.5 ? 4u : 0u; }
+    else if (axis == 0u) { f = ft.yz; su = 2u; sv = 4u; base = ft.x > 0.5 ? 1u : 0u; }
+    else                 { f = ft.xz; su = 1u; sv = 4u; base = ft.y > 0.5 ? 2u : 0u; }
 
-    float2 g0 = 1 - f; // distance weights towards the - side
-    float2 g1 = f;     // ... towards the + side
-    float ao = 0;
-    [unroll] for (uint k = 0u; k < 2u; k++)
-    {
-        float gu = k ? g1.x : g0.x;
-        float gv = k ? g1.y : g0.y;
-        ao += ((bits >> (su + k)) & 1u) * gu * gu;
-        ao += ((bits >> (sv + k)) & 1u) * gv * gv;
-    }
-    [unroll] for (uint c = 0u; c < 4u; c++)
-    {
-        uint cu = c & 1u;
-        uint cv = c >> 1u;
-        bool sideU = ((bits >> (su + cu)) & 1u) != 0u;
-        bool sideV = ((bits >> (sv + cv)) & 1u) != 0u;
-        if (!sideU && !sideV && ((bits >> (diagShift + c)) & 1u) != 0u)
-        {
-            float w = (cu ? g1.x : g0.x) * (cv ? g1.y : g0.y);
-            ao += w * w;
-        }
-    }
+    bool c00 = ((bits >> base) & 1u) != 0u;
+    bool c10 = ((bits >> (base + su)) & 1u) != 0u;
+    bool c01 = ((bits >> (base + sv)) & 1u) != 0u;
+    bool c11 = ((bits >> (base + su + sv)) & 1u) != 0u;
+    bool uMinus = c00 && c01, uPlus = c10 && c11, vMinus = c00 && c10, vPlus = c01 && c11;
+
+    half2 g0 = 1 - f;
+    half ao = 0;
+    if (uMinus) ao += g0.x * g0.x;
+    if (uPlus)  ao += f.x * f.x;
+    if (vMinus) ao += g0.y * g0.y;
+    if (vPlus)  ao += f.y * f.y;
+    half w;
+    w = g0.x * g0.y; if (c00 && !uMinus && !vMinus) ao += w * w;
+    w = f.x * g0.y;  if (c10 && !uPlus && !vMinus)  ao += w * w;
+    w = g0.x * f.y;  if (c01 && !uMinus && !vPlus)  ao += w * w;
+    w = f.x * f.y;   if (c11 && !uPlus && !vPlus)   ao += w * w;
     return saturate(ao);
 }
 #endif
